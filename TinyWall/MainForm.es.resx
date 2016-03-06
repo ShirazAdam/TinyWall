@@ -148,7 +148,7 @@
     <value>Elevar</value>
   </data>
   <data name="mnuAllowLocalSubnet.Text" xml:space="preserve">
-    <value>Desbloquear tráfico de Red</value>
+    <value>Desbloquear tráfico de red local</value>
   </data>
   <data name="mnuEnableHostsBlocklist.Text" xml:space="preserve">
     <value>Activar lista de bloqueados</value>
