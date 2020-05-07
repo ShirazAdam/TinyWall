@@ -144,6 +144,9 @@
   <data name="columnHeader8.Text" xml:space="preserve">
     <value>Направление</value>
   </data>
+  <data name="columnHeader9.Text" xml:space="preserve">
+    <value>Временная метка</value>
+  </data>
   <data name="mnuUnblock.Text" xml:space="preserve">
     <value>Разблокировать</value>
   </data>
