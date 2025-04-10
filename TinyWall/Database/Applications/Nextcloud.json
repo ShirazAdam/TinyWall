@@ -19,7 +19,8 @@
         "{folder:pf64}\\Nextcloud"
       ],
       "CertificateSubjects": [
-        "CN=Nextcloud GmbH, O=Nextcloud GmbH, STREET=Hauptmannsreute 44A, L=Stuttgart, S=Baden-W\u00FCrttemberg, PostalCode=70192, C=DE"
+        "CN=Nextcloud GmbH, O=Nextcloud GmbH, STREET=Hauptmannsreute 44A, L=Stuttgart, S=Baden-W\u00FCrttemberg, PostalCode=70192, C=DE",
+        "CN=Nextcloud GmbH, O=Nextcloud GmbH, S=Baden-W\u00FCrttemberg, C=DE"
       ]
     }
   ],
