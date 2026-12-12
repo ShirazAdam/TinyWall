@@ -1,6 +1,6 @@
-### Please note that this is an experimental work in progress. Modern TinyWall runs on WinUI 3/.NET 10, along with TinyWall that runs on WinForms/.NET 10. The application responsiveness of Modern TinyWall already surpasses legacy TinyWall.
+### Please note that this is an experimental work in progress. Modern TinyWall runs on WinUI 3/.NET 11, along with TinyWall that runs on WinForms/.NET 11. The application responsiveness of Modern TinyWall already surpasses legacy TinyWall.
 
-[![.NET 10 Desktop](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml/badge.svg?branch=master)](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml)
+[![.NET 11 Desktop](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml/badge.svg?branch=master)](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml)
 
 [![Automatic Dependency Submission](https://github.com/ShirazAdam/TinyWall/actions/workflows/dependency-graph/auto-submission/badge.svg)](https://github.com/ShirazAdam/TinyWall/actions/workflows/dependency-graph/auto-submission)
 
@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is version **4.7.24**; legacy TinyWall and the repository's shared libraries retain version **4.7.8**. Each project keeps its own version. The Modern TinyWall version determines the release archives, MSI ProductVersion and GitHub tag when `master` builds pass.
+Modern TinyWall is version **4.7.25**; legacy TinyWall and the repository's shared libraries retain version **4.7.8**. Each project keeps its own version. The Modern TinyWall version determines the release archives, MSI ProductVersion and GitHub tag when `master` builds pass.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -71,7 +71,7 @@ TinyWall is a free, lightweight and non-intrusive firewall for Windows. It is de
 
 The original project suffered from a lack of updates and support. The original project also suffers from performance problems where right-clicking on the tray icon can take anywhere between 2 - 12 seconds to show the context menu. Some forms can also freeze because expensive work runs on the UI thread. This fork aims to experiment and continue the development of TinyWall, keeping it up-to-date and compatible with the latest Windows versions, while also adding new features and improvements.
 
-This repository now contains both the legacy TinyWall application and a new **Modern TinyWall** application. Modern TinyWall is a .NET 10 Windows desktop client that modernises the user experience while reusing the existing firewall, Windows integration, package discovery, service-control, and Windows Filtering Platform functionality where practical. The goal is to keep the proven TinyWall behaviour while improving responsiveness, maintainability, and compatibility with current Windows and .NET releases.
+This repository now contains both the legacy TinyWall application and a new **Modern TinyWall** application. Modern TinyWall is a .NET 11 Windows desktop client that modernises the user experience while reusing the existing firewall, Windows integration, package discovery, service-control, and Windows Filtering Platform functionality where practical. The goal is to keep the proven TinyWall behaviour while improving responsiveness, maintainability, and compatibility with current Windows and .NET releases.
 
 The applications provide tray-based control for managing firewall modes, application exceptions, service and process rules, Microsoft Store / packaged app rules, connection activity, blocklists, and firewall log entries. They help users allow trusted applications, block unwanted network access, and review network activity without needing to edit Windows Firewall rules manually.
 
@@ -176,7 +176,7 @@ Shared hosts such as `svchost.exe` are grouped by executable, not separated into
 
 ## Current development focus
 
-- Targeting .NET 10 for the actively modernised projects.
+- Targeting .NET 11 and stable C# 15 across the actively maintained projects.
 - Adding the new `ModernTinyWall` desktop client alongside the existing `TinyWall` application.
 - Moving expensive UI-triggered operations off the UI thread where possible.
 - Improving tray responsiveness and modernising tray command handling.
@@ -195,7 +195,7 @@ You're welcome to hack and slash at it. Enjoy!
 ### Necessary tools
 
 - [Microsoft Visual Studio 2026](https://visualstudio.microsoft.com/vs/)
-- [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0)
 - The [Visual Studio Installer Projects extension](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects) is required to build the `TinyWallSetup` MSI project, the sole installer project.
 
 ### To build the application
@@ -208,11 +208,11 @@ You're welcome to hack and slash at it. Enjoy!
 
 Run `.\installer\build-msi.ps1` to publish both self-contained applications and build **separate x86 and x64 MSIs** using Visual Studio Installer Projects. Use `-Architecture win-x86` or `-Architecture win-x64` to build just one. Isolated copies of `TinyWallSetup\TinyWallSetup.vdproj` select the matching payload and MSI platform and use the Modern TinyWall release version without changing the source project. Outputs are `artifacts\installer\ModernTinyWall-<version>-win-x86.msi` and `ModernTinyWall-<version>-win-x64.msi`, each with a SHA-256 sidecar. Use the x86 MSI on 32-bit Windows and the x64 MSI on x64 Windows. Each includes the catalogue seed, executable shortcuts, administrator-protected installation directory and service installation/removal actions. Building never installs or starts the service. The separate `installer\build-package.ps1` script creates ZIP staging archives for x86, x64 and ARM64, not installers. **There is no native ARM64 MSI or combined installer:** ARM64 remains a ZIP staging package because the current Visual Studio setup tooling does not provide an ARM64 MSI target. Follow the build instructions and VM checklist in [`installer/README.md`](installer/README.md).
 
-The `.NET 10 Desktop` GitHub Actions workflow builds and validates both MSI architectures in separate jobs on the `windows-2025-vs2026` runner, which includes Visual Studio 2026 and the Installer Projects extension. Each job uploads its architecture-specific MSI and SHA-256 file as a workflow artefact; pushes to `master` require and attach both MSIs to the GitHub release alongside the x86, x64 and ARM64 ZIP archives. The MSIs are unsigned.
+The `.NET 11 Desktop` GitHub Actions workflow builds and validates both MSI architectures in separate jobs on the `windows-2025-vs2026` runner, which includes Visual Studio 2026 and the Installer Projects extension. Each job uploads its architecture-specific MSI and SHA-256 file as a workflow artefact; pushes to `master` require and attach both MSIs to the GitHub release alongside the x86, x64 and ARM64 ZIP archives. The MSIs are unsigned.
 
 ### Main projects
 
-- `ModernTinyWall` - modern .NET 10 Windows desktop client.
+- `ModernTinyWall` - modern .NET 11 Windows desktop client.
 - `TinyWall` - original / legacy TinyWall application.
 - `TinyWall.Core` - shared core functionality.
 - `TinyWall.Shared` - shared source files compiled by both clients.

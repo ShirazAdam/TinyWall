@@ -1,4 +1,4 @@
-# name: Build TinyWall (.NET Framework 4.8.1)
+# Deprecated, disabled legacy workflow; active CI is .NET 11 in dotnet-desktop.yml.
 # permissions:
 #   contents: read
 

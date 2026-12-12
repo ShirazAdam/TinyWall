@@ -4,13 +4,13 @@
 
 ## Requirements
 
-- Windows, .NET 10 SDK, and Visual Studio MSBuild. TinyWall has COM references that `dotnet build`/`dotnet publish` cannot resolve; the packaging script uses MSBuild for TinyWall and `dotnet publish` for Modern TinyWall.
+- Windows, .NET 11 SDK, and Visual Studio MSBuild. TinyWall has COM references that `dotnet build`/`dotnet publish` cannot resolve; the packaging script uses MSBuild for TinyWall and `dotnet publish` for Modern TinyWall.
 - Windows SDK/COM type libraries required by TinyWall's `NetFwTypeLib` and Task Scheduler references.
 - The Visual Studio Installer Projects extension is required for MSI compilation. MSBuild and `dotnet build` cannot compile a `.vdproj` project. The scripts do not install tools or extensions.
 
 The staging script publishes both apps self-contained for the selected Windows runtime. It uses isolated `artifacts\build\<runtime>` build/intermediate directories, not the normal Release outputs (which may be locked by a running UI). Each application's published dependency manifest must match its own project version; the versions do not need to be identical. The Modern TinyWall project version determines the release tag, archive and MSI filenames, and the MSI's `ProductVersion`. It must be a numeric `major.minor.patch` version within Windows Installer's limits (major and minor at most 255, patch at most 65535).
 
-TinyWall currently resolves newer `Microsoft.Extensions.DependencyInjection`, `System.CodeDom`, `System.Collections.Immutable`, and `System.Reflection.Metadata` packages than Modern TinyWall. `Packaging.Dependencies.targets` aligns Modern's packaging build/restore graph to the versions in TinyWall's resolved dependency manifest. This is not a DLL replacement: both applications are built against the aligned dependencies, and the final merge still rejects every differing duplicate. The same targets preserve the generated WinUI `.pri` and `.xbf` resources that the plain publish pipeline otherwise omits.
+TinyWall currently resolves a newer `Microsoft.Extensions.DependencyInjection` package than Modern TinyWall. `Packaging.Dependencies.targets` aligns Modern's packaging build/restore graph to TinyWall's resolved package version; framework-provided assemblies are not added as artificial package references. This is not a DLL replacement: both applications are built against the aligned dependency, and the final merge still rejects every differing duplicate. The same targets preserve the generated WinUI `.pri` and `.xbf` resources that the plain publish pipeline otherwise omits.
 
 ## Build the MSI
 
