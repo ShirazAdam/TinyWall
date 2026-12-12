@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-	<LangVersion>14.0</LangVersion>
+	<LangVersion>15.0</LangVersion>
 	<Nullable>enable</Nullable>
 	<EnableNETAnalyzers>true</EnableNETAnalyzers>
 	<NeutralLanguage>en-GB</NeutralLanguage>
