@@ -1,4 +1,4 @@
-### Please note that this is an experimental work in progress. Modern TinyWall runs on WinUI 3/.NET 11, along with TinyWall that runs on WinForms/.NET 11. The application responsiveness of Modern TinyWall already surpasses legacy TinyWall.
+### This fork is an experimental work in progress. Modern TinyWall uses WinUI 3 and the legacy TinyWall application uses WinForms; both target .NET 11 and C# 15.
 
 [![.NET 11 Desktop](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml/badge.svg?branch=master)](https://github.com/ShirazAdam/TinyWall/actions/workflows/dotnet-desktop.yml)
 
@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall, legacy TinyWall and the repository's shared libraries are version **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag when `master` builds pass.
+Modern TinyWall, legacy TinyWall and the versioned shared libraries are **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -69,9 +69,9 @@ The TinyWall service is still required for firewall control and classified traff
 
 TinyWall is a free, lightweight and non-intrusive firewall for Windows. It is designed to harden the built-in Windows Firewall while keeping day-to-day use simple: no drivers required by default and no unnecessary background clutter. Modern TinyWall shows a decision prompt when it detects a blocked outbound connection from an application that has not already been approved.
 
-The original project suffered from a lack of updates and support. The original project also suffers from performance problems where right-clicking on the tray icon can take anywhere between 2 - 12 seconds to show the context menu. Some forms can also freeze because expensive work runs on the UI thread. This fork aims to experiment and continue the development of TinyWall, keeping it up-to-date and compatible with the latest Windows versions, while also adding new features and improvements.
+This fork continues development of TinyWall, with an emphasis on Windows compatibility, responsiveness and additional features.
 
-This repository now contains both the legacy TinyWall application and a new **Modern TinyWall** application. Modern TinyWall is a .NET 11 Windows desktop client that modernises the user experience while reusing the existing firewall, Windows integration, package discovery, service-control, and Windows Filtering Platform functionality where practical. The goal is to keep the proven TinyWall behaviour while improving responsiveness, maintainability, and compatibility with current Windows and .NET releases.
+This repository contains the legacy TinyWall application and the **Modern TinyWall** desktop client. Modern TinyWall uses .NET 11 and WinUI 3 to modernise the user experience while reusing existing firewall, Windows integration, package discovery, service-control and Windows Filtering Platform functionality where practical. The goal is to preserve TinyWall behaviour while improving responsiveness and maintainability.
 
 The applications provide tray-based control for managing firewall modes, application exceptions, service and process rules, Microsoft Store / packaged app rules, connection activity, blocklists, and firewall log entries. They help users allow trusted applications, block unwanted network access, and review network activity without needing to edit Windows Firewall rules manually.
 
@@ -160,7 +160,7 @@ Runtime validation is deferred to a separate Windows 11 Hyper-V VM and must cove
 
 TinyWall and Modern TinyWall focus on being practical and low-overhead. They use Windows networking and security features rather than replacing them, and aim to keep the user interface responsive while doing heavier discovery and rule-management work in the background.
 
-Now enabled to run natively on x86, x64, and ARM.
+The staging workflow targets Windows x86, x64 and ARM64. MSI builds target x86 and x64; ARM64 is a staging archive, not a validated native installer.
 
 ## Application data usage
 
@@ -176,12 +176,11 @@ Shared hosts such as `svchost.exe` are grouped by executable, not separated into
 
 ## Current development focus
 
-- Targeting .NET 11 and stable C# 15 across the actively maintained projects.
-- Adding the new `ModernTinyWall` desktop client alongside the existing `TinyWall` application.
+- Maintaining the .NET 11 and stable C# 15 projects, including both desktop clients.
 - Moving expensive UI-triggered operations off the UI thread where possible.
 - Improving tray responsiveness and modernising tray command handling.
 - Preserving existing TinyWall firewall behaviour while modernising the surrounding application code.
-- Prompting users about blocked outbound connections from unapproved applications.
+- Improving blocked outbound connection prompts for unapproved applications.
 - Keeping native Windows interop explicit and source-generator friendly for modern .NET builds.
 
 You're welcome to hack and slash at it. Enjoy!
@@ -195,28 +194,31 @@ You're welcome to hack and slash at it. Enjoy!
 ### Necessary tools
 
 - [Microsoft Visual Studio 2026](https://visualstudio.microsoft.com/vs/)
-- [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), which builds the projects with C# 15.
+- Windows SDK and COM type libraries for TinyWall's firewall and Task Scheduler references.
 - The [Visual Studio Installer Projects extension](https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2022InstallerProjects) is required to build the `TinyWallSetup` MSI project, the sole installer project.
 
 ### To build the application
 
 1. Open `TinyWall.slnx` in Visual Studio.
-1. Build `ModernTinyWall` to run the modern WinUI 3 client, or build `TinyWall` to run the legacy WinForms application.
-1. Visual Studio builds the referenced projects automatically.
+2. Build `ModernTinyWall` to run the modern WinUI 3 client, or build `TinyWall` to run the legacy WinForms application.
+3. Visual Studio builds the referenced projects automatically. The legacy project requires Visual Studio MSBuild to resolve its COM references.
 
 ### To build an installer
 
 Run `.\installer\build-msi.ps1` to publish both self-contained applications and build **separate x86 and x64 MSIs** using Visual Studio Installer Projects. Use `-Architecture win-x86` or `-Architecture win-x64` to build just one. Isolated copies of `TinyWallSetup\TinyWallSetup.vdproj` select the matching payload and MSI platform and use the Modern TinyWall release version without changing the source project. Outputs are `artifacts\installer\ModernTinyWall-<version>-win-x86.msi` and `ModernTinyWall-<version>-win-x64.msi`, each with a SHA-256 sidecar. Use the x86 MSI on 32-bit Windows and the x64 MSI on x64 Windows. Each includes the catalogue seed, executable shortcuts, administrator-protected installation directory and service installation/removal actions. Building never installs or starts the service. The separate `installer\build-package.ps1` script creates ZIP staging archives for x86, x64 and ARM64, not installers. **There is no native ARM64 MSI or combined installer:** ARM64 remains a ZIP staging package because the current Visual Studio setup tooling does not provide an ARM64 MSI target. Follow the build instructions and VM checklist in [`installer/README.md`](installer/README.md).
 
-The `.NET 11 Desktop` GitHub Actions workflow builds and validates both MSI architectures in separate jobs on the `windows-2025-vs2026` runner, which includes Visual Studio 2026 and the Installer Projects extension. Each job uploads its architecture-specific MSI and SHA-256 file as a workflow artefact; pushes to `master` require and attach both MSIs to the GitHub release alongside the x86, x64 and ARM64 ZIP archives. The MSIs are unsigned.
+The `.NET 11 Desktop` GitHub Actions workflow builds both clients and runs non-live tests in Debug and Release. It builds and validates both MSI architectures in separate jobs on the `windows-2025-vs2026` runner, which includes Visual Studio 2026 and the Installer Projects extension. Each job uploads its architecture-specific MSI and SHA-256 file as a workflow artefact; successful pushes to `master` attach both MSIs to the GitHub release alongside the x86, x64 and ARM64 ZIP archives. The MSIs are unsigned. Build checks do not replace installation, upgrade and service validation in disposable VMs.
 
 ### Main projects
 
 - `ModernTinyWall` - modern .NET 11 Windows desktop client.
 - `TinyWall` - original / legacy TinyWall application.
 - `TinyWall.Core` - shared core functionality.
-- `TinyWall.Shared` - shared source files compiled by both clients.
+- `TinyWall.Shared` - shared source files compiled into `TinyWall` and `TinyWall.Core`, which the modern client references.
 - `TinyWall.Driver` - separate experimental WDK project for pending outbound authorisation.
+- `ModernTinyWall.Exceptions` - modern exception-store functionality.
+- `ModernTinyWall.Exceptions.Tests` - automated tests for shared and modern functionality.
 - `ModernTinyWall.Windows` - Windows platform helpers and native interop wrappers.
 - `ModernTinyWall.Windows.WFP` - Windows Filtering Platform integration.
 - `ModernTinyWall.Windows.Services` - Windows service-control helpers.
@@ -224,16 +226,16 @@ The `.NET 11 Desktop` GitHub Actions workflow builds and validates both MSI arch
 
 ### To run automated tests
 
-Run the Modern TinyWall exception-store and data-usage tests from the repository root:
-
-```powershell
-dotnet test ModernTinyWall.Exceptions.Tests\ModernTinyWall.Exceptions.Tests.csproj
-```
-
-For strictly offline checks that never start an ETW session, explicitly exclude the live test even in an elevated shell:
+Run the non-live automated tests from the repository root:
 
 ```powershell
 dotnet test ModernTinyWall.Exceptions.Tests\ModernTinyWall.Exceptions.Tests.csproj --filter "TestCategory!=LiveETW"
+```
+
+The live ETW test is excluded by that filter and by CI. To include it in a disposable VM, run:
+
+```powershell
+dotnet test ModernTinyWall.Exceptions.Tests\ModernTinyWall.Exceptions.Tests.csproj
 ```
 
 The `LiveETW` data-usage smoke test requires an elevated Windows test process; otherwise it is skipped. Run that test only in the disposable VM. Release builds store usage in ProgramData; Debug builds follow TinyWall's existing application-directory data location.
@@ -270,13 +272,12 @@ For repository-only catalogue compilation, the legacy executable has an early co
 
 Only the explicit output path is written. Exit code zero indicates success; invalid input fails without replacing a valid output catalogue. The packaging script uses this entry point automatically.
 
-### To update/build build the database of known applications
+### To update and build the database of known applications
 
 1. Adjust the individual JSON files in the `TinyWall\Database` folder.
-1. Start the application with the `/develtool` flag.
-1. Use the `Database creator` tab to create the combined SQLite catalogue, `profiles.db`.
-1. To use the catalogue in Debug builds, copy it beside the relevant application's executable. The individual authoring definitions remain JSON.
-1. Done.
+2. Start the application with the `/develtool` flag.
+3. Use the `Database creator` tab to create the combined SQLite catalogue, `profiles.db`.
+4. To use the catalogue in Debug builds, copy it beside the relevant application's executable. The individual authoring definitions remain JSON.
 
 ## Contributing
 
