@@ -457,6 +457,28 @@ public sealed partial class MainWindow
         text.Children.Add(new TextBlock { Text = executablePath, TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = $"{entry.Protocol} to {endpoint}", TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = EndpointContext.Describe(entry.RemoteIp), TextWrapping = TextWrapping.Wrap });
+        var explanationText = new TextBlock { Text = "Loading current exceptions…", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        text.Children.Add(new Expander
+        {
+            Header = "Why was this blocked?",
+            Content = explanationText,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        });
+        try
+        {
+            var exceptions = await _exceptionStore.GetExceptionsAsync(new ExceptionQuery(string.Empty))
+                .WaitAsync(TimeSpan.FromSeconds(1), _promptMonitoringCancellation.Token);
+            explanationText.Text = BlockedConnectionExplanation.Describe(entry, exceptions);
+        }
+        catch (TimeoutException)
+        {
+            explanationText.Text = "Current exceptions could not be read in time. The effective firewall rule and reason are unknown.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug.WriteLine($"Could not read exceptions for blocked connection: {ex}");
+            explanationText.Text = "Current exceptions are unavailable. The effective firewall rule and reason are unknown.";
+        }
         Grid.SetColumn(text, 1);
         applicationDetails.Children.Add(text);
 
