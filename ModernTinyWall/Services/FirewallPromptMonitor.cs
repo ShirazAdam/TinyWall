@@ -12,7 +12,6 @@ internal sealed class FirewallPromptMonitor
     private readonly Controller _controller = new("TinyWallController");
     private readonly HashSet<string> _seenEvents = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _seenEventOrder = new();
-    private readonly Dictionary<string, DateTime> _lastPromptByDestination = new(StringComparer.OrdinalIgnoreCase);
     private bool _initialized;
     private readonly object _pendingGuard = new();
     private HashSet<ulong> _pendingIds = [];
@@ -88,21 +87,6 @@ internal sealed class FirewallPromptMonitor
                 if (!_initialized)
                     continue;
 
-                var destinationKey = GetDestinationKey(entry);
-                var now = DateTime.UtcNow;
-                if (_lastPromptByDestination.TryGetValue(destinationKey, out var lastPrompt)
-                    && now - lastPrompt < TimeSpan.FromSeconds(30))
-                {
-                    continue;
-                }
-
-                if (_lastPromptByDestination.Count >= 2048)
-                {
-                    var oldestPrompt = _lastPromptByDestination.MinBy(pair => pair.Value);
-                    _lastPromptByDestination.Remove(oldestPrompt.Key);
-                }
-
-                _lastPromptByDestination[destinationKey] = now;
                 newEntries.Add(entry);
             }
 
@@ -143,8 +127,4 @@ internal sealed class FirewallPromptMonitor
             entry.RemotePort);
     }
 
-    private static string GetDestinationKey(FirewallLogEntry entry)
-    {
-        return string.Join("|", entry.AppPath, entry.Protocol, entry.RemoteIp, entry.RemotePort);
-    }
 }
