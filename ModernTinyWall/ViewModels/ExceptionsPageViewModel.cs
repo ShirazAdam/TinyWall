@@ -43,9 +43,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddServiceExceptionAsync(executablePath, serviceName);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -59,9 +59,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddPackageExceptionAsync(packageSid, displayName, publisherId, publisher);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -75,9 +75,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddExecutableExceptionsAsync(executablePath);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -270,9 +270,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddExceptionAsync(new ExceptionEditRequest(subjectType, name, details, policy, remoteTcpPorts, localTcpPorts, remoteUdpPorts, localUdpPorts));
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -292,9 +292,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.UpdateExceptionAsync(SelectedException.Id, new ExceptionEditRequest(subjectType, name, details, policy, remoteTcpPorts, localTcpPorts, remoteUdpPorts, localUdpPorts));
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -324,9 +324,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.RemoveAllExceptionsAsync();
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {

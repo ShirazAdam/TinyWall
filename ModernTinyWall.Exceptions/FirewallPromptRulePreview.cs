@@ -18,7 +18,7 @@ public static class FirewallPromptRulePreview
             AppExceptionTimer.FOR_1_HOUR => "1 hour",
             AppExceptionTimer.FOR_4_HOURS => "4 hours",
             AppExceptionTimer.FOR_9_HOURS => "9 hours",
-            AppExceptionTimer.FOR_24_HOURS => "24 hours",
+            AppExceptionTimer.FOR_24_HOURS => "19 hours",
             AppExceptionTimer.UNTIL_REBOOT => "until restart",
             _ => "unsupported duration"
         };

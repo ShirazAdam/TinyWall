@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.4**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.5**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -27,8 +27,9 @@ Modern TinyWall is **4.8.4**; legacy TinyWall and the versioned shared libraries
 - **Protection health and rule review:** the Overview explains verified firewall and traffic-tracking status; Exceptions flags possible duplicate, broad or ageing rules for review without changing them.
 - **Command palette:** press **Ctrl+K** or choose **Search commands** to find Modern TinyWall pages and workflows.
 - **Private connection history:** optional local-only history captures observed active, listening and recent blocked connections while the window is visible. It is off by default, supports 7/30/90-day retention, and can be cleared from the Activity history or Options views.
-- **Flexible temporary allowances:** blocked-connection prompts offer 5 minutes, 30 minutes, 1, 4, 9 or 24 hours, or until restart. Temporary exceptions show their expiry status in Exceptions.
+- **Flexible temporary allowances:** blocked-connection prompts offer 5 minutes, 30 minutes, 1, 4, 9 or 19 hours, or until restart. Temporary exceptions show their expiry status in Exceptions.
 - **Session prompt inbox:** repeated observed outbound blocks and pending requests are grouped by executable and destination for later review while Modern TinyWall is running.
+- **Rule previews and history:** review exception scope before applying changes and undo a confirmed change only when the service settings still match the recorded revision.
 - **First-run guidance and tray status:** a one-time guide explains service status and rule scope; the tray menu uses a compact status line, while the tooltip retains the longer status or action error.
 - **Local rule organisation:** add and filter local tags, or select and remove several exceptions in one confirmed service update.
 - **Connection context:** the blocked prompt checks the executable's embedded signature using Windows trust and cached revocation information; connection details show local address classifications without external lookups.
@@ -104,7 +105,7 @@ The **Activity history** view is available only in Modern TinyWall. History coll
 
 Select a history record and choose **Application timeline** to filter by application, or choose **Blocked activity digest** to summarise stored blocked records. Repeated observations of the same connection are coalesced, so first/last seen do not imply continuous activity and digest counts are not firewall-event or connection-attempt counts.
 
-The Exceptions view's rule-health notices are advisory checks for repeated subjects, global or unrestricted policies, and rules older than six months. They do not determine effective firewall precedence or modify rules automatically. Temporary connection allowances support the service's existing durations from five minutes through 24 hours and until restart; the Exceptions view displays their remaining time when it can be calculated.
+The Exceptions view's rule-health notices are advisory checks for repeated subjects, global or unrestricted policies, and rules older than six months. They do not determine effective firewall precedence or modify rules automatically. Temporary connection allowances use the service's existing durations from five minutes through 19 hours and until restart; the Exceptions view displays their remaining time when it can be calculated. The service's value named `FOR_24_HOURS` is 1,140 minutes, so the Modern client labels it as 19 hours rather than promising 24 hours.
 
 Exception tags are stored in the Modern TinyWall options file on this PC and do not alter firewall policy or follow exported TinyWall settings. They remain attached when edited in Modern TinyWall, but recreating a rule elsewhere can give it a new identity and lose the association. Multiple selected exceptions can be removed together after confirmation; a missing selection or conflicting service update is rejected.
 
@@ -124,7 +125,9 @@ The prompt also reports whether Windows trusts the executable's embedded signatu
 
 The **Prompt inbox** groups records by executable, protocol, remote address and port. It is session-only and holds at most 128 groups of 128 records; when full, further attempts cannot be retained or grouped and the tray reports the limitation. Repeated prompts are suppressed while a matching prompt of the same kind (pending or observed block) is active and for 30 seconds afterwards. Reviewing a group offers its oldest still-pending connection, or its latest observed block; each pending connection needs its own decision and may expire while waiting. The inbox never automatically allows traffic. Clearing it does not resolve pending requests. Detection is incomplete: only new outbound events exposed by the service's recent log or pending-connection interface while the client is running are captured; initial historical log entries are not imported, and service outages can create gaps.
 
-Prompt rule choices show a confirmation describing the application, direction, destination and duration before the decision is applied. Cancelling denies a still-pending connection without saving a rule. This preview currently applies only to prompt choices, not other exception editors, and there is no rule-change history or undo.
+Prompt rule choices show a confirmation describing the application, direction, destination and duration before the decision is applied. Cancelling denies a still-pending connection without saving a rule. Other Modern TinyWall exception changes show their proposed additions, removals or replacements before saving, including application, direction, addresses, ports and duration where known. Effective precedence is not inferred. A pending connection decision itself cannot be undone; allowing a pending connection happens before saving its rule, so saving may still fail.
+
+**Exceptions → Rule history** records up to 100 Modern TinyWall exception changes locally in `%LocalAppData%\ModernTinyWall\rule-change-history.json`. The file contains rule previews and full service-configuration snapshots, including application paths and network addresses; it is not an audit of changes made by the legacy client or other tools. The oldest completed records are discarded at the limit. A write is refused if its history cannot first be recorded; an interrupted or unconfirmed write is marked as uncertain and cannot be undone. Confirmed changes can be undone only if the service's complete settings and revision still match the recorded result. Undo is also refused if restoring the snapshot would revive an expired temporary exception. The service rechecks the revision when applying undo; any concurrent change is rejected. Restarting the service, changing settings elsewhere, or the service expiring a rule can make an older change ineligible. A communication failure may leave the outcome unknown; inspect current settings rather than retrying blindly.
 
 | Button | Effect |
 | --- | --- |

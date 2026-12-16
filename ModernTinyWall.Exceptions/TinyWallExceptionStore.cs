@@ -4,6 +4,8 @@ using ModernTinyWall.Windows;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +14,8 @@ namespace ModernTinyWall.Exceptions;
 public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
 {
     private readonly IExceptionSettingsClient _controller;
+    private readonly IRuleChangeReviewer? _reviewer;
+    private readonly RuleChangeHistory? _history;
 
     public TinyWallExceptionStore()
         : this(new ExceptionSettingsClient(new Controller("TinyWallController")))
@@ -23,12 +27,49 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
     {
     }
 
-    internal TinyWallExceptionStore(IExceptionSettingsClient controller)
+    public TinyWallExceptionStore(IRuleChangeReviewer reviewer, string historyPath)
+        : this(new ExceptionSettingsClient(new Controller("TinyWallController")), reviewer, historyPath)
+    {
+    }
+
+    internal TinyWallExceptionStore(IExceptionSettingsClient controller, IRuleChangeReviewer? reviewer = null, string? historyPath = null)
     {
         ArgumentNullException.ThrowIfNull(controller);
 
         _controller = controller;
+        _reviewer = reviewer;
+        _history = historyPath is null ? null : new RuleChangeHistory(historyPath);
+        if ((_reviewer is null) != (_history is null))
+            throw new ArgumentException("Rule review and history must be configured together.");
     }
+
+    public Task<IReadOnlyList<RuleChangeRecord>> GetRuleChangeHistoryAsync(CancellationToken cancellationToken = default) =>
+        Task.Run<IReadOnlyList<RuleChangeRecord>>(() =>
+        {
+            var candidates = (_history ?? throw new InvalidOperationException("Rule history is unavailable.")).Read();
+            if (!candidates.Any(item => item.Record.Status == "Applied"))
+                return candidates.Select(item => item.Record).ToArray();
+            cancellationToken.ThrowIfCancellationRequested();
+            var revision = Guid.Empty;
+            var response = _controller.GetServerConfig(out var current, out _, ref revision);
+            var currentBytes = response == MessageType.GET_SETTINGS && current is not null ? Snapshot(current) : null;
+            return candidates.Select(item =>
+            {
+                if (item.Record.Status != "Applied")
+                    return item.Record;
+                if (currentBytes is null)
+                    return item.Record with { UndoAvailability = "Service unavailable; undo cannot be verified." };
+                if (item.Changeset == Guid.Empty || revision != item.Changeset || !currentBytes.SequenceEqual(item.After))
+                    return item.Record with { UndoAvailability = "Service settings have changed; undo is unavailable." };
+                var previous = SerialisationHelper.Deserialise(item.Before, new ServerConfiguration());
+                if (previous.Profiles.SelectMany(profile => profile.AppExceptions).Any(IsExpiredTemporaryException))
+                    return item.Record with { UndoAvailability = "The saved settings contain an expired temporary exception." };
+                return item.Record with { CanUndo = true, UndoAvailability = "Verified against current service settings; checked again when undo is applied." };
+            }).ToArray();
+        }, cancellationToken);
+
+    public Task<ExceptionMutationResult> UndoRuleChangeAsync(Guid changeId, CancellationToken cancellationToken = default) =>
+        Task.Run(() => UndoRuleChange(changeId, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<ExceptionRow>> GetExceptionsAsync(ExceptionQuery query, CancellationToken cancellationToken = default)
     {
@@ -109,9 +150,10 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
                 return new ExceptionMutationResult(false, ExceptionStoreStrings.CouldNotLoadSettings);
             if (config.ActiveProfile.AppExceptions.Count(ex => ids.Contains(ex.Id)) != ids.Count)
                 return new ExceptionMutationResult(false, "The selected exceptions have changed. Refresh and try again.");
+            var before = Snapshot(config);
             config.ActiveProfile.AppExceptions.RemoveAll(ex => ids.Contains(ex.Id));
             cancellationToken.ThrowIfCancellationRequested();
-            return SaveExceptions(config, changeset, $"{ids.Count} selected exception{(ids.Count == 1 ? string.Empty : "s")} removed.");
+            return SaveExceptions(config, changeset, $"{ids.Count} selected exception{(ids.Count == 1 ? string.Empty : "s")} removed.", before, cancellationToken);
         }, cancellationToken);
     }
 
@@ -160,7 +202,7 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
         return [.. rows.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    private ExceptionMutationResult MutateExceptions(Action<ServerConfiguration> mutation, string successMessage, CancellationToken cancellationToken)
+    private ExceptionMutationResult MutateExceptions(Action<ServerConfiguration> mutation, string successMessage, CancellationToken cancellationToken, bool alreadyReviewed = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -169,23 +211,141 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
         if (response != MessageType.GET_SETTINGS || serviceConfig is null)
             return new ExceptionMutationResult(false, ExceptionStoreStrings.CouldNotLoadSettings);
 
+        var before = Snapshot(serviceConfig);
         mutation(serviceConfig);
-        return SaveExceptions(serviceConfig, changeset, successMessage);
+        cancellationToken.ThrowIfCancellationRequested();
+        return SaveExceptions(serviceConfig, changeset, successMessage, before, cancellationToken, alreadyReviewed);
     }
 
-    private ExceptionMutationResult SaveExceptions(ServerConfiguration serviceConfig, Guid changeset, string successMessage)
+    private static byte[] Snapshot(ServerConfiguration config) => SerialisationHelper.Serialise(config);
+
+    private ExceptionMutationResult SaveExceptions(ServerConfiguration serviceConfig, Guid changeset, string successMessage, byte[] before, CancellationToken cancellationToken, bool alreadyReviewed = false)
     {
+        Guid historyId = Guid.Empty;
+        if (_history is not null && _reviewer is not null)
+        {
+            try
+            {
+                var previous = SerialisationHelper.Deserialise(before, new ServerConfiguration());
+                var preview = RuleChangePreview.Describe(previous, serviceConfig);
+                if (!alreadyReviewed && !_reviewer.Confirm(preview))
+                    return new ExceptionMutationResult(false, "Rule change cancelled; no settings were saved.");
+                cancellationToken.ThrowIfCancellationRequested();
+                historyId = _history.Begin(before, preview);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                return new ExceptionMutationResult(false, $"Could not prepare rule history; no settings were saved: {ex.Message}");
+            }
+        }
+        if (cancellationToken.IsCancellationRequested)
+        {
+            if (_history is not null)
+                _history.Complete(historyId, "Not applied");
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         var updateResponse = _controller.SetServerConfig(serviceConfig, changeset);
-        return updateResponse.Type switch
+        var result = updateResponse.Type switch
         {
             MessageType.PUT_SETTINGS when updateResponse is TwMessagePutSettings { Warning: true } =>
                 new ExceptionMutationResult(false, "Settings changed while the exception was being saved. Please try again."),
-            MessageType.PUT_SETTINGS => new ExceptionMutationResult(true, successMessage),
+            MessageType.PUT_SETTINGS when updateResponse is TwMessagePutSettings { Warning: false } =>
+                new ExceptionMutationResult(true, successMessage),
             MessageType.RESPONSE_LOCKED => new ExceptionMutationResult(false, ExceptionStoreStrings.TinyWallLocked),
             MessageType.COM_ERROR => new ExceptionMutationResult(false, ExceptionStoreStrings.CouldNotContactService),
             MessageType.RESPONSE_ERROR => new ExceptionMutationResult(false, ExceptionStoreStrings.CouldNotUpdateExceptions),
             _ => new ExceptionMutationResult(false, ExceptionStoreStrings.UnexpectedServiceResponse(updateResponse.Type))
         };
+        if (_history is not null)
+        {
+            try
+            {
+                if (updateResponse is TwMessagePutSettings { Warning: false } saved)
+                {
+                    if (saved.Changeset == Guid.Empty)
+                    {
+                        _history.Complete(historyId, "Applied; undo unavailable");
+                        result = result with { Message = $"{result.Message} The service did not provide a verifiable revision; undo is unavailable.", HasWarning = true };
+                    }
+                    else
+                        _history.Complete(historyId, "Applied", saved.Changeset, Snapshot(saved.Config));
+                }
+                else
+                {
+                    var rejected = updateResponse is TwMessagePutSettings { Warning: true } || updateResponse.Type == MessageType.RESPONSE_LOCKED;
+                    _history.Complete(historyId, rejected ? "Not applied" : "Outcome unknown");
+                    if (!rejected)
+                        result = result with { Message = $"{result.Message} The service outcome could not be verified." };
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                return result with { Message = $"{result.Message} Rule history could not be finalised; undo is unavailable: {ex.Message}", HasWarning = true };
+            }
+        }
+        return result;
+    }
+
+    private ExceptionMutationResult UndoRuleChange(Guid changeId, CancellationToken cancellationToken)
+    {
+        if (_history is null)
+            return new ExceptionMutationResult(false, "Rule history is unavailable.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var sent = false;
+        try
+        {
+            var record = _history.StartUndo(changeId);
+            var changeset = Guid.Empty;
+            var response = _controller.GetServerConfig(out var current, out _, ref changeset);
+            if (response != MessageType.GET_SETTINGS || current is null)
+            {
+                _history.FinishUndo(changeId, "Applied");
+                return new ExceptionMutationResult(false, "Could not read the current service settings; no undo was attempted.");
+            }
+            if (changeset != record.Changeset || !Snapshot(current).SequenceEqual(record.After))
+            {
+                _history.FinishUndo(changeId, "Conflict");
+                return new ExceptionMutationResult(false, "Settings changed since this rule change. Undo was refused to avoid overwriting them.");
+            }
+            var previous = SerialisationHelper.Deserialise(record.Before, new ServerConfiguration());
+            if (previous.Profiles.SelectMany(profile => profile.AppExceptions).Any(IsExpiredTemporaryException))
+            {
+                _history.FinishUndo(changeId, "Conflict");
+                return new ExceptionMutationResult(false, "Undo was refused because the saved settings contain an expired temporary exception.");
+            }
+            sent = true;
+            var update = _controller.SetServerConfig(previous, changeset);
+            var succeeded = update is TwMessagePutSettings { Warning: false };
+            _history.FinishUndo(changeId, succeeded ? "Undone"
+                : update is TwMessagePutSettings { Warning: true } ? "Conflict" : "Undo outcome unknown");
+            return succeeded
+                ? new ExceptionMutationResult(true, "Rule change undone.")
+                : new ExceptionMutationResult(false, "Undo could not be confirmed; refresh service settings before taking further action.");
+        }
+
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return new ExceptionMutationResult(false, sent
+                ? $"Undo may have reached the service but could not be confirmed; do not retry without checking settings: {ex.Message}"
+                : $"Undo could not be completed safely; no update was sent: {ex.Message}");
+        }
+    }
+
+    private static bool IsExpiredTemporaryException(FirewallExceptionV3 exception)
+    {
+        if (exception.Timer == AppExceptionTimer.Invalid)
+            return true;
+        var minutes = (int)exception.Timer;
+        if (minutes <= 0)
+            return false;
+        try
+        {
+            return exception.CreationDate.AddMinutes(minutes) <= DateTime.Now;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return true;
+        }
     }
 
     private ExceptionActionResult PrepareEntryAction(ExceptionEntryActionRequest request, CancellationToken cancellationToken)
@@ -226,6 +386,7 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
         if (response != MessageType.GET_SETTINGS || serviceConfig is null)
             return new ExceptionMutationResult(false, ExceptionStoreStrings.CouldNotLoadSettings);
 
+        var before = Snapshot(serviceConfig);
         var subject = CreateSubject(request);
         var existing = FindExistingException(serviceConfig, subject);
         if (existing is not null && !replaceExisting)
@@ -235,7 +396,7 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
             serviceConfig.ActiveProfile.AppExceptions.Remove(existing);
 
         serviceConfig.ActiveProfile.AppExceptions.Add(new FirewallExceptionV3(subject, CreatePolicy(request.Policy)));
-        return SaveExceptions(serviceConfig, changeset, ExceptionStoreStrings.ExceptionApplied(GetPolicyDisplayName(request.Policy)));
+        return SaveExceptions(serviceConfig, changeset, ExceptionStoreStrings.ExceptionApplied(GetPolicyDisplayName(request.Policy)), before, cancellationToken);
     }
 
     private ExceptionMutationResult ApplyFirewallPromptDecision(
@@ -294,7 +455,8 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
                 FirewallPromptDecision.DenyAlways => ExceptionStoreStrings.ConnectionDeniedAlways,
                 _ => throw new ArgumentOutOfRangeException(nameof(decision))
             },
-            cancellationToken);
+            cancellationToken,
+            alreadyReviewed: true);
     }
 
     private static FirewallExceptionV3 CreateConnectionException(
@@ -327,7 +489,7 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
         AppExceptionTimer.FOR_1_HOUR => "1 hour",
         AppExceptionTimer.FOR_4_HOURS => "4 hours",
         AppExceptionTimer.FOR_9_HOURS => "9 hours",
-        AppExceptionTimer.FOR_24_HOURS => "24 hours",
+        AppExceptionTimer.FOR_24_HOURS => "19 hours",
         _ => "the selected duration"
     };
 
