@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ModernTinyWall.Exceptions;
@@ -15,6 +16,7 @@ namespace ModernTinyWall.Views;
 public sealed partial class ExceptionsPage : Page
 {
     private readonly IDialogueService _dialogueService = new DialogueService();
+    private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     internal ExceptionsPageViewModel ViewModel { get; } = new();
 
     internal IAsyncRelayCommand AddCommand { get; }
@@ -187,6 +189,53 @@ public sealed partial class ExceptionsPage : Page
     {
         if (await _dialogueService.ConfirmAsync(XamlRoot, "Remove all exceptions", "Remove all application exceptions?", "Remove all"))
             await ViewModel.RemoveAllAsync();
+    }
+
+    private async void RuleHistory_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var history = await _exceptionStore.GetRuleChangeHistoryAsync();
+            var list = new ListView { ItemsSource = history, DisplayMemberPath = nameof(RuleChangeRecord.Label), MaxHeight = 220 };
+            var details = new TextBlock { Text = "Select a change to see its recorded preview.", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            var panel = new StackPanel { Spacing = 8 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Undo is offered only after verifying the service revision and settings; they are checked again before saving. Expired temporary exceptions cannot be restored. Pending connection decisions cannot be undone. Up to 100 records are stored on this PC.",
+                TextWrapping = TextWrapping.Wrap
+            });
+            panel.Children.Add(list);
+            panel.Children.Add(new ScrollViewer { Content = details, MaxHeight = 220 });
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Rule change history",
+                Content = panel,
+                PrimaryButtonText = "Undo selected",
+                IsPrimaryButtonEnabled = false,
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Close
+            };
+            list.SelectionChanged += (_, _) =>
+            {
+                var selected = list.SelectedItem as RuleChangeRecord;
+                details.Text = selected is null ? "Select a change to see its recorded preview."
+                    : $"{selected.Summary}\n\n{selected.UndoAvailability}";
+                dialog.IsPrimaryButtonEnabled = selected?.CanUndo == true;
+            };
+            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || list.SelectedItem is not RuleChangeRecord selected)
+                return;
+            if (!await _dialogueService.ConfirmAsync(XamlRoot, "Undo rule change",
+                "Restore the settings from before this change? Undo will be refused if the service settings have changed since then. Pending connection decisions cannot be reversed.", "Undo"))
+                return;
+            var result = await _exceptionStore.UndoRuleChangeAsync(selected.Id);
+            await _dialogueService.ShowMessageAsync(XamlRoot, "Undo rule change", result.Message);
+            await ViewModel.RefreshCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            await _dialogueService.ShowMessageAsync(XamlRoot, "Rule change history", $"Could not read rule history: {ex.Message}");
+        }
     }
 
     private async Task<ExceptionEditorRequest?> ShowExceptionEditorAsync(string title, ExceptionRowViewModel? existing = null)

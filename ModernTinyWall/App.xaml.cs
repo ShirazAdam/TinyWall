@@ -6,6 +6,8 @@ using ModernTinyWall.Models;
 using ModernTinyWall.ViewModels;
 using ModernTinyWall.Windows;
 using System;
+using System.IO;
+using Microsoft.UI.Dispatching;
 
 namespace ModernTinyWall;
 
@@ -27,7 +29,9 @@ public partial class App : Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ITinyWallExceptionStore, TinyWallExceptionStore>();
+        services.AddSingleton<ITinyWallExceptionStore>(_ => new TinyWallExceptionStore(
+            new RuleChangeReviewer(DispatcherQueue.GetForCurrentThread()),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernTinyWall", "rule-change-history.json")));
         services.AddSingleton<IConnectionsService, ConnectionsService>();
         services.AddSingleton<ConnectionHistoryService>();
         services.AddSingleton<FirewallPromptMonitor>();

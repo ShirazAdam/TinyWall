@@ -31,7 +31,7 @@ public sealed partial class MainWindow
 {
     private readonly ITrayIconService _trayIconService = new TrayIconService();
     private readonly IFirewallModeService _firewallModeService = new FirewallModeService();
-    private readonly IControllerCommandService _controllerCommandService = new ControllerCommandService();
+    private readonly IControllerCommandService _controllerCommandService = new ControllerCommandService(App.Services.GetRequiredService<ITinyWallExceptionStore>());
     private readonly IOptionsService _optionsService = new OptionsService();
     private readonly FirewallPromptMonitor _firewallPromptMonitor = App.Services.GetRequiredService<FirewallPromptMonitor>();
     private readonly FirewallPromptInbox _promptInbox = App.Services.GetRequiredService<FirewallPromptInbox>();
@@ -582,7 +582,7 @@ public sealed partial class MainWindow
                 new TemporaryDurationOption("1 hour", AppExceptionTimer.FOR_1_HOUR),
                 new TemporaryDurationOption("4 hours", AppExceptionTimer.FOR_4_HOURS),
                 new TemporaryDurationOption("9 hours", AppExceptionTimer.FOR_9_HOURS),
-                new TemporaryDurationOption("24 hours", AppExceptionTimer.FOR_24_HOURS),
+                new TemporaryDurationOption("19 hours", AppExceptionTimer.FOR_24_HOURS),
                 new TemporaryDurationOption("Until restart", AppExceptionTimer.UNTIL_REBOOT)
             },
             DisplayMemberPath = nameof(TemporaryDurationOption.Label),
@@ -683,12 +683,12 @@ public sealed partial class MainWindow
         {
             var resolution = await _firewallPromptMonitor.ResolvePendingAsync(entry.PendingConnectionId, false);
             if (mutationResult.Success && !resolution.Success)
-                mutationResult = resolution;
+                mutationResult = new ExceptionMutationResult(false, $"{mutationResult.Message} {resolution.Message}");
         }
         else if (isPending && !mutationResult.Success)
             mutationResult = new ExceptionMutationResult(false, $"The connection decision was submitted, but the rule could not be saved: {mutationResult.Message}");
         _trayIconService.SetStatus(mutationResult.Message);
-        if (!mutationResult.Success)
+        if (!mutationResult.Success || mutationResult.HasWarning)
             await new DialogueService().ShowMessageAsync(Content.XamlRoot, "Connection decision", mutationResult.Message);
         return false;
     }
@@ -1292,6 +1292,8 @@ public sealed partial class MainWindow
     {
         var result = await commandTask;
         _trayIconService.SetStatus(result.Message);
+        if (result.HasWarning)
+            await new DialogueService().ShowMessageAsync(Content.XamlRoot, "Rule change", result.Message);
         RefreshTraySnapshotInBackground();
         RefreshProtectionModeInBackground();
     }

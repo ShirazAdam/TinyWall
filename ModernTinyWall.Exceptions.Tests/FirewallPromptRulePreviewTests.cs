@@ -28,4 +28,11 @@ public sealed class FirewallPromptRulePreviewTests
         StringAssert.Contains(specific, "hard blocks");
         StringAssert.Contains(specific, "permanent");
     }
+
+    [TestMethod]
+    public void LongDurationUsesTheActualServiceTimerValue()
+    {
+        var text = FirewallPromptRulePreview.Describe(new FirewallLogEntry(), FirewallPromptDecision.AllowOnce, AppExceptionTimer.FOR_24_HOURS);
+        StringAssert.Contains(text, "19 hours");
+    }
 }
