@@ -631,6 +631,31 @@ public sealed partial class MainWindow
             _trayIconService.SetStatus("Pending connection expired or was withdrawn. No rule was saved.");
             return true;
         }
+        if (decision != FirewallPromptDecision.DenyOnce)
+        {
+            var preview = FirewallPromptRulePreview.Describe(entry, decision, temporaryDuration);
+            if (isPending && decision is (FirewallPromptDecision.AllowOnce or FirewallPromptDecision.AllowAlways or FirewallPromptDecision.AllowDestinationAlways))
+                preview += "\nThe pending connection is allowed before the rule is saved; saving the rule can still fail.";
+            if (!await new DialogueService().ConfirmAsync(Content.XamlRoot, "Preview rule change",
+                preview, "Apply rule"))
+            {
+                if (isPending)
+                {
+                    var denial = await _firewallPromptMonitor.ResolvePendingAsync(entry.PendingConnectionId, false);
+                    _trayIconService.SetStatus(denial.Success
+                        ? "Rule cancelled; pending connection denied."
+                        : $"Rule cancelled. {denial.Message}");
+                }
+                else
+                    _trayIconService.SetStatus("Rule change cancelled.");
+                return true;
+            }
+            if (isPending && !_firewallPromptMonitor.IsPending(entry.PendingConnectionId))
+            {
+                _trayIconService.SetStatus("Pending connection expired or was withdrawn. No rule was saved.");
+                return true;
+            }
+        }
         var allow = decision is FirewallPromptDecision.AllowOnce or FirewallPromptDecision.AllowAlways or FirewallPromptDecision.AllowDestinationAlways;
         if (isPending && allow)
         {

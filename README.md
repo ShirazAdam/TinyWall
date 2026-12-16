@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.3**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.4**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -123,6 +123,8 @@ The prompt also reports whether Windows trusts the executable's embedded signatu
 **Why was this blocked?** presents the observed event and current exceptions for the exact executable path or all applications. Service-specific exceptions sharing that path are identified as possible matches because the event does not establish service identity. A hard block alongside another policy is flagged as a possible conflict, not a determination of effective WFP precedence. Settings may have changed since the event, and package and other rules are not exhaustively matched. A pending connection is identified as awaiting a decision, not as an observed block.
 
 The **Prompt inbox** groups records by executable, protocol, remote address and port. It is session-only and holds at most 128 groups of 128 records; when full, further attempts cannot be retained or grouped and the tray reports the limitation. Repeated prompts are suppressed while a matching prompt of the same kind (pending or observed block) is active and for 30 seconds afterwards. Reviewing a group offers its oldest still-pending connection, or its latest observed block; each pending connection needs its own decision and may expire while waiting. The inbox never automatically allows traffic. Clearing it does not resolve pending requests. Detection is incomplete: only new outbound events exposed by the service's recent log or pending-connection interface while the client is running are captured; initial historical log entries are not imported, and service outages can create gaps.
+
+Prompt rule choices show a confirmation describing the application, direction, destination and duration before the decision is applied. Cancelling denies a still-pending connection without saving a rule. This preview currently applies only to prompt choices, not other exception editors, and there is no rule-change history or undo.
 
 | Button | Effect |
 | --- | --- |
