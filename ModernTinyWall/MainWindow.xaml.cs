@@ -457,7 +457,7 @@ public sealed partial class MainWindow
         text.Children.Add(new TextBlock { Text = executablePath, TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = $"{entry.Protocol} to {endpoint}", TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = EndpointContext.Describe(entry.RemoteIp), TextWrapping = TextWrapping.Wrap });
-        var explanationText = new TextBlock { Text = "Loading current exceptions…", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var explanationText = new TextBlock { Text = "Loading current exceptions...", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         text.Children.Add(new Expander
         {
             Header = "Why was this blocked?",

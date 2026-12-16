@@ -22,7 +22,8 @@ public static class ExceptionDescriptor
             exception.Subject is ExecutableSubject executable
                 ? PathMapper.Instance.ConvertPathIgnoreErrors(executable.ExecutablePath, PathFormat.Win32) : string.Empty,
             exception.Subject is AppContainerSubject app ? $"{app.DisplayName}_{app.PublisherId}" : string.Empty,
-            DescribeDuration(exception));
+            DescribeDuration(exception),
+            exception.Subject is ServiceSubject service ? service.ServiceName : string.Empty);
     }
 
     private static string DescribeDuration(FirewallExceptionV3 exception)

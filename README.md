@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.1**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.2**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -119,7 +119,7 @@ Modern TinyWall's outbound connection prompt displays the application's name, ic
 
 The prompt also reports whether Windows trusts the executable's embedded signature, using cached revocation data. This does not verify the displayed publisher metadata, prove that a file remains unchanged, or guarantee an application is safe; unsigned, untrusted and unverifiable files are not treated as trusted. Address classifications are local heuristics, not verified ownership or geographical information, and no external lookup is performed.
 
-**Why was this blocked?** presents the observed event and current exceptions for the exact executable path or all applications. A hard block alongside another policy is flagged as a possible conflict, not a determination of effective WFP precedence. Settings may have changed since the event, and service, package and other rules are not exhaustively matched. A pending connection is identified as awaiting a decision, not as an observed block.
+**Why was this blocked?** presents the observed event and current exceptions for the exact executable path or all applications. Service-specific exceptions sharing that path are identified as possible matches because the event does not establish service identity. A hard block alongside another policy is flagged as a possible conflict, not a determination of effective WFP precedence. Settings may have changed since the event, and package and other rules are not exhaustively matched. A pending connection is identified as awaiting a decision, not as an observed block.
 
 | Button | Effect |
 | --- | --- |

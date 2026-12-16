@@ -27,12 +27,14 @@ public static class BlockedConnectionExplanation
         text.AppendLine($"Direction: {entry.Direction}; protocol: {entry.Protocol}");
         text.AppendLine($"Application: {entry.AppPath ?? "Unavailable"}");
         text.AppendLine($"Remote address: {entry.RemoteIp ?? "Unavailable"}; port: {(entry.RemotePort > 0 ? entry.RemotePort.ToString() : "Unavailable")}");
-        text.AppendLine("\nCurrent exceptions for this exact executable path or all applications:");
+        text.AppendLine("\nCurrent exceptions for this executable path or all applications:");
         if (matches.Length == 0)
             text.AppendLine("None found.");
         else
             foreach (var match in matches)
-                text.AppendLine($"• {match.SubjectType}: {match.Policy} ({match.Duration})");
+                text.AppendLine(!string.IsNullOrEmpty(match.ServiceName)
+                    ? $"- Service {match.ServiceName}: {match.Policy} ({match.Duration}); the event does not establish its service identity."
+                    : $"- {match.SubjectType}: {match.Policy} ({match.Duration})");
 
         if (matches.Any(row => row.Policy.Equals("Hard block", StringComparison.OrdinalIgnoreCase)) &&
             matches.Any(row => !row.Policy.Equals("Hard block", StringComparison.OrdinalIgnoreCase)))

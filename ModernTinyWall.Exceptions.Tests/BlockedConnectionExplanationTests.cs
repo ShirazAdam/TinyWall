@@ -34,4 +34,14 @@ public sealed class BlockedConnectionExplanationTests
         StringAssert.Contains(result, "None found");
         Assert.IsFalse(result.Contains("Possible conflict"));
     }
+
+    [TestMethod]
+    public void ServiceExceptionIsIdentifiedAsOnlyAPossibleMatch()
+    {
+        var exception = new FirewallExceptionV3(new ServiceSubject(@"C:\Apps\example.exe", "ExampleService"), HardBlockPolicy.Instance);
+        var result = BlockedConnectionExplanation.Describe(
+            new FirewallLogEntry { AppPath = @"C:\Apps\example.exe" }, [ExceptionDescriptor.CreateRow(exception)]);
+        StringAssert.Contains(result, "Service ExampleService");
+        StringAssert.Contains(result, "does not establish its service identity");
+    }
 }
