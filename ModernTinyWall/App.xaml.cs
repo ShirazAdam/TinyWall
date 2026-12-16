@@ -31,6 +31,7 @@ public partial class App : Application
         services.AddSingleton<IConnectionsService, ConnectionsService>();
         services.AddSingleton<ConnectionHistoryService>();
         services.AddSingleton<FirewallPromptMonitor>();
+        services.AddSingleton<FirewallPromptInbox>();
         services.AddSingleton(_ => new SettingsPageViewModel(new SettingsService(), new MaintenanceService(),
             SettingsService.CreateFallbackSections()));
         return services.BuildServiceProvider();

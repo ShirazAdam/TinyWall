@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.2**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.3**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -28,6 +28,7 @@ Modern TinyWall is **4.8.2**; legacy TinyWall and the versioned shared libraries
 - **Command palette:** press **Ctrl+K** or choose **Search commands** to find Modern TinyWall pages and workflows.
 - **Private connection history:** optional local-only history captures observed active, listening and recent blocked connections while the window is visible. It is off by default, supports 7/30/90-day retention, and can be cleared from the Activity history or Options views.
 - **Flexible temporary allowances:** blocked-connection prompts offer 5 minutes, 30 minutes, 1, 4, 9 or 24 hours, or until restart. Temporary exceptions show their expiry status in Exceptions.
+- **Session prompt inbox:** repeated observed outbound blocks and pending requests are grouped by executable and destination for later review while Modern TinyWall is running.
 - **First-run guidance and tray status:** a one-time guide explains service status and rule scope; the tray menu uses a compact status line, while the tooltip retains the longer status or action error.
 - **Local rule organisation:** add and filter local tags, or select and remove several exceptions in one confirmed service update.
 - **Connection context:** the blocked prompt checks the executable's embedded signature using Windows trust and cached revocation information; connection details show local address classifications without external lookups.
@@ -120,6 +121,8 @@ Modern TinyWall's outbound connection prompt displays the application's name, ic
 The prompt also reports whether Windows trusts the executable's embedded signature, using cached revocation data. This does not verify the displayed publisher metadata, prove that a file remains unchanged, or guarantee an application is safe; unsigned, untrusted and unverifiable files are not treated as trusted. Address classifications are local heuristics, not verified ownership or geographical information, and no external lookup is performed.
 
 **Why was this blocked?** presents the observed event and current exceptions for the exact executable path or all applications. Service-specific exceptions sharing that path are identified as possible matches because the event does not establish service identity. A hard block alongside another policy is flagged as a possible conflict, not a determination of effective WFP precedence. Settings may have changed since the event, and package and other rules are not exhaustively matched. A pending connection is identified as awaiting a decision, not as an observed block.
+
+The **Prompt inbox** groups records by executable, protocol, remote address and port. It is session-only and holds at most 128 groups of 128 records; when full, further attempts cannot be retained or grouped and the tray reports the limitation. Repeated prompts are suppressed while a matching prompt of the same kind (pending or observed block) is active and for 30 seconds afterwards. Reviewing a group offers its oldest still-pending connection, or its latest observed block; each pending connection needs its own decision and may expire while waiting. The inbox never automatically allows traffic. Clearing it does not resolve pending requests. Detection is incomplete: only new outbound events exposed by the service's recent log or pending-connection interface while the client is running are captured; initial historical log entries are not imported, and service outages can create gaps.
 
 | Button | Effect |
 | --- | --- |

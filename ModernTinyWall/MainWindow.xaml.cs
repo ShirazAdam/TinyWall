@@ -34,13 +34,15 @@ public sealed partial class MainWindow
     private readonly IControllerCommandService _controllerCommandService = new ControllerCommandService();
     private readonly IOptionsService _optionsService = new OptionsService();
     private readonly FirewallPromptMonitor _firewallPromptMonitor = App.Services.GetRequiredService<FirewallPromptMonitor>();
+    private readonly FirewallPromptInbox _promptInbox = App.Services.GetRequiredService<FirewallPromptInbox>();
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
     private readonly FirewallPromptBacklog _firewallPromptBacklog = new();
     private readonly CancellationTokenSource _promptMonitoringCancellation = new();
-    private readonly Channel<FirewallLogEntry> _promptQueue = Channel.CreateBounded<FirewallLogEntry>(
-        new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
+    private sealed record PromptRequest(FirewallLogEntry Entry, bool ExplicitReview);
+    private readonly Channel<PromptRequest> _promptQueue = Channel.CreateBounded<PromptRequest>(
+        new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     private readonly ConcurrentDictionary<ulong, byte> _queuedPending = new();
     private readonly IntPtr _windowHandle;
     private readonly IntPtr _previousWindowProc;
@@ -306,10 +308,19 @@ public sealed partial class MainWindow
                 foreach (var entry in events)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
+                    var added = _promptInbox.Record(entry, DateTime.UtcNow);
+                    if (added == InboxAddResult.Grouped)
                         continue;
-                    if (!_promptQueue.Writer.TryWrite(entry))
+                    if (added == InboxAddResult.Full)
+                        _trayIconService.SetStatus("Prompt inbox is full; some attempts cannot be retained for later review.");
+                    if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
                     {
+                        _promptInbox.PromptFinished(entry, DateTime.UtcNow);
+                        continue;
+                    }
+                    if (!_promptQueue.Writer.TryWrite(new PromptRequest(entry, false)))
+                    {
+                        _promptInbox.PromptFinished(entry, DateTime.UtcNow);
                         if (entry.PendingConnectionId != 0)
                         {
                             _queuedPending.TryRemove(entry.PendingConnectionId, out _);
@@ -346,13 +357,14 @@ public sealed partial class MainWindow
     {
         try
         {
-            await foreach (var entry in _promptQueue.Reader.ReadAllAsync(cancellationToken))
+            await foreach (var request in _promptQueue.Reader.ReadAllAsync(cancellationToken))
             {
+                var entry = request.Entry;
                 try
                 {
                     if (entry.PendingConnectionId != 0 && !_firewallPromptMonitor.IsPending(entry.PendingConnectionId))
                         continue;
-                    if (_firewallPromptBacklog.IsObsolete(entry))
+                    if (!request.ExplicitReview && _firewallPromptBacklog.IsObsolete(entry))
                         continue;
                     if (await ShowFirewallPromptAsync(entry) && entry.PendingConnectionId != 0)
                         _firewallPromptMonitor.ForgetPending(entry.PendingConnectionId);
@@ -377,14 +389,32 @@ public sealed partial class MainWindow
                 }
                 finally
                 {
+                    _promptInbox.PromptFinished(entry, DateTime.UtcNow);
                     if (entry.PendingConnectionId != 0)
                         _queuedPending.TryRemove(entry.PendingConnectionId, out _);
                 }
+
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+    }
+
+    internal string QueueInboxReview(PromptInboxGroup group)
+    {
+        var entry = FirewallPromptInbox.FindReview(group, _firewallPromptMonitor.IsPending);
+        if (entry is null)
+            return "No connection in this group is still awaiting a decision. Pending connections may have expired or the service may be unavailable.";
+        if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
+            return "This pending connection is already queued for review.";
+        if (!_promptQueue.Writer.TryWrite(new PromptRequest(entry, true)))
+        {
+            if (entry.PendingConnectionId != 0)
+                _queuedPending.TryRemove(entry.PendingConnectionId, out _);
+            return "The prompt queue is full. The connection remains subject to the service's timeout.";
+        }
+        return "Review queued. Pending connections can expire before they are shown.";
     }
 
     private async Task<bool> ShowFirewallPromptAsync(FirewallLogEntry entry)
@@ -939,6 +969,7 @@ public sealed partial class MainWindow
             "Settings" => typeof(SettingsPage),
             "Connections" => typeof(ConnectionsPage),
             "ActivityHistory" => typeof(ConnectionHistoryPage),
+            "PromptInbox" => typeof(PromptInboxPage),
             "Processes" => typeof(ProcessesPage),
             "Services" => typeof(ServicesPage),
             "Exceptions" => typeof(ExceptionsPage),
@@ -1025,6 +1056,7 @@ public sealed partial class MainWindow
             new PaletteCommand("Data usage", "Search application traffic totals", typeof(DataUsagePage)),
             new PaletteCommand("Connections", "Search active, listening and blocked connections", typeof(ConnectionsPage)),
             new PaletteCommand("Activity history", "Search local connection history", typeof(ConnectionHistoryPage)),
+            new PaletteCommand("Prompt inbox", "Review grouped connection prompts", typeof(PromptInboxPage)),
             new PaletteCommand("Processes", "Find running applications", typeof(ProcessesPage)),
             new PaletteCommand("Services", "Find Windows services", typeof(ServicesPage)),
             new PaletteCommand("Packages", "Find packaged applications", typeof(PackagesPage)),
