@@ -240,8 +240,7 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
         }
         if (cancellationToken.IsCancellationRequested)
         {
-            if (_history is not null)
-                _history.Complete(historyId, "Not applied");
+            _history?.Complete(historyId, "Not applied");
             cancellationToken.ThrowIfCancellationRequested();
         }
         var updateResponse = _controller.SetServerConfig(serviceConfig, changeset);

@@ -15,7 +15,14 @@ public sealed class ProtectionModeIconTests
     [TestMethod]
     public void ProtectionModesHaveDistinctMultiResolutionIcons()
     {
-        var modes = new[] { FirewallMode.Normal, FirewallMode.AllowOutgoing, FirewallMode.BlockAll, FirewallMode.Learning, FirewallMode.Disabled };
+        FirewallMode[] modes =
+        [
+            FirewallMode.Normal,
+            FirewallMode.AllowOutgoing,
+            FirewallMode.BlockAll,
+            FirewallMode.Learning,
+            FirewallMode.Disabled
+        ];
         var hashes = modes.Select(mode =>
         {
             var bytes = File.ReadAllBytes(ProtectionModeIcon.GetPath(mode));
@@ -40,7 +47,14 @@ public sealed class ProtectionModeIconTests
     [TestMethod]
     public void SidebarImagesMatchTheTaskbarModeColours()
     {
-        var modes = new[] { FirewallMode.Normal, FirewallMode.AllowOutgoing, FirewallMode.BlockAll, FirewallMode.Learning, FirewallMode.Disabled };
+        FirewallMode[] modes =
+        [
+            FirewallMode.Normal,
+            FirewallMode.AllowOutgoing,
+            FirewallMode.BlockAll,
+            FirewallMode.Learning,
+            FirewallMode.Disabled
+        ];
         foreach (var mode in modes)
         {
             using var icon = new Icon(ProtectionModeIcon.GetPath(mode), new Size(256, 256));

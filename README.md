@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.5**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.6**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
