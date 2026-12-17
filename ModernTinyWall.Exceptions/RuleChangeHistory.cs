@@ -104,7 +104,7 @@ internal sealed class RuleChangeHistory
     internal (byte[] Before, byte[] After, Guid Changeset) StartUndo(Guid id) => Locked(entries =>
     {
         var entry = entries.SingleOrDefault(item => item.Id == id);
-        if (entry is null || entry.Status != "Applied" || entry.AfterChangeset == Guid.Empty || entry.After.Length == 0)
+        if (entry is not { Status: "Applied" } || entry.AfterChangeset == Guid.Empty || entry.After.Length == 0)
             throw new InvalidOperationException("This change cannot be safely undone.");
         entry.Status = "Undo in progress";
         return (entry.Before, entry.After, entry.AfterChangeset);
