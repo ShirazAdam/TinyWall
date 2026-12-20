@@ -19,6 +19,8 @@ internal sealed partial class TrayIconService : ITrayIconService
         new TrayCommand("dataUsage", "Data usage"),
         new TrayCommand("settings", "Settings"),
         new TrayCommand("connections", "Connections"),
+        new TrayCommand("activityHistory", "Activity history"),
+        new TrayCommand("firstObservedReview", "Review first observed activity"),
         new TrayCommand("processes", "Processes"),
         new TrayCommand("services", "Services"),
         new TrayCommand("packages", "UWP packages"),
@@ -47,6 +49,11 @@ internal sealed partial class TrayIconService : ITrayIconService
     private const int NifIcon = 0x00000002;
     private const int NifTip = 0x00000004;
     private const int NifShowtip = 0x00000080;
+    private const int NifInfo = 0x00000010;
+    private const uint NiifInfo = 0x00000001;
+    private const uint NiifRespectQuietTime = 0x00000080;
+    private const int NinBalloonTimeout = 0x0404;
+    private const int NinBalloonUserClick = 0x0405;
     private const int WmApp = 0x8000;
     private const int WmRbuttonup = 0x0205;
     private const int WmLbuttondblclk = 0x0203;
@@ -75,6 +82,7 @@ internal sealed partial class TrayIconService : ITrayIconService
     private int _activeMenuRefreshInProgress;
     private int _activeMenuRefreshGeneration;
     private TrayStateSnapshot? _pendingActiveMenuSnapshot;
+    private string? _notificationCommandId;
 
     public event EventHandler<TrayCommand>? CommandInvoked;
 
@@ -156,7 +164,44 @@ internal sealed partial class TrayIconService : ITrayIconService
             return true;
         }
 
+        if (mouseMessage == NinBalloonUserClick)
+        {
+            var notificationCommand = _notificationCommandId;
+            _notificationCommandId = null;
+            if (notificationCommand is not null)
+                InvokeCommand(notificationCommand);
+            return true;
+        }
+
+        if (mouseMessage == NinBalloonTimeout)
+        {
+            _notificationCommandId = null;
+            return true;
+        }
+
         return false;
+    }
+
+    public bool ShowNotification(string title, string message, string? commandId)
+    {
+        if (!_isVisible)
+            return false;
+        _notificationCommandId = commandId;
+        var data = new NotifyIconData
+        {
+            cbSize = (uint)Marshal.SizeOf<NotifyIconData>(),
+            hWnd = _windowHandle,
+            uID = 1,
+            uFlags = NifInfo,
+            dwInfoFlags = NiifInfo | NiifRespectQuietTime
+        };
+
+        unsafe
+        {
+            CopyString(data.szInfoTitle, 64, title);
+            CopyString(data.szInfo, 256, message);
+            return Shell_NotifyIcon(NimModify, &data);
+        }
     }
 
     private static IntPtr LoadFirewallIcon(string iconPath)
@@ -384,6 +429,8 @@ internal sealed partial class TrayIconService : ITrayIconService
     private static unsafe void CopyString(char* destination, int destinationLength, string value)
     {
         var length = Math.Min(value.Length, destinationLength - 1);
+        if (length > 0 && length < value.Length && char.IsHighSurrogate(value[length - 1]))
+            length--;
         for (var i = 0; i < length; i++)
             destination[i] = value[i];
 

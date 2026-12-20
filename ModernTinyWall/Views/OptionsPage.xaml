@@ -49,6 +49,17 @@
                     <ComboBoxItem Content="30 days" Tag="30" />
                     <ComboBoxItem Content="90 days" Tag="90" />
                 </ComboBox>
+                <ToggleSwitch x:Name="NotifyFirstObservedSwitch" Header="Notify when an application is first observed"
+                              OffContent="Off" OnContent="Grouped tray notifications, at most one every five minutes"
+                              IsEnabled="False" Toggled="OptionsSwitch_Toggled" />
+                <TextBlock Text="Uses connection history only: an application is first observed when its executable path has no earlier record in the retained history. It may have been active before tracking started, while paused or during a gap, so this is not a security verdict and firewall decisions are unchanged. The first sample of an empty history is a baseline and is not announced."
+                           TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="SnoozeFirstObservedButton" Content="Snooze for 1 hour" Click="SnoozeFirstObserved_Click" />
+                    <Button x:Name="SnoozeFirstObservedLongButton" Content="Snooze for 8 hours" Click="SnoozeFirstObservedLong_Click" />
+                    <Button x:Name="ResumeFirstObservedButton" Content="Resume" Click="ResumeFirstObserved_Click" />
+                </StackPanel>
+                <TextBlock x:Name="FirstObservedSnoozeStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                 <TextBlock Text="Excluded applications" Style="{StaticResource SectionTitleStyle}" />
                 <TextBlock Text="Exclusions match the exact full executable path, ignoring case. With exclusions set, observations without a known executable path are also skipped. Existing records are not removed."
                            TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />

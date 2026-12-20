@@ -97,6 +97,8 @@ internal sealed class ConnectionHistoryPageViewModel : INotifyPropertyChanged
         }
     }
 
+    internal void SetStatus(string message) => StatusMessage = message;
+
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (Equals(field, value))

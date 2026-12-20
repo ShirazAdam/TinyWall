@@ -54,6 +54,8 @@ internal sealed class ConnectionHistoryService
     }
 
     public event Action? CoverageChanged;
+    public event Action<IReadOnlyList<FirstObservedActivity>>? ActivityFirstObserved;
+    public event Action? HistoryCleared;
 
     public void Configure(ModernTinyWallOptions options)
     {
@@ -207,6 +209,7 @@ internal sealed class ConnectionHistoryService
         {
             FileLock.Release();
         }
+        HistoryCleared?.Invoke();
     }
 
     private bool ShouldSample => !_stopped && _isEnabled && (_isWindowVisible || (_isInTray && _collectInTray));
@@ -246,9 +249,16 @@ internal sealed class ConnectionHistoryService
                 try
                 {
                     var snapshot = await _connectionsService.GetHistorySnapshotAsync(cancellationToken).ConfigureAwait(false);
-                    await RecordSnapshotAsync(snapshot.Rows, cancellationToken).ConfigureAwait(false);
+                    var firstObserved = await RecordSnapshotAsync(snapshot.Rows, cancellationToken).ConfigureAwait(false);
+                    bool gapPossible;
+                    lock (_monitorLock)
+                        gapPossible = _waitingForSample || _lastDetectedGap is not null;
                     ReportSample(cancellationToken, saved: true, snapshot.BlockedLogAvailable
                         ? null : "Partial coverage: the TinyWall service's blocked connection log was unavailable");
+                    if (firstObserved.Count > 0 && !cancellationToken.IsCancellationRequested)
+                        ActivityFirstObserved?.Invoke(gapPossible
+                            ? firstObserved.Select(activity => activity with { CoverageGapPossible = true }).ToArray()
+                            : firstObserved);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -296,7 +306,12 @@ internal sealed class ConnectionHistoryService
         CoverageChanged?.Invoke();
     }
 
-    internal async Task RecordSnapshotAsync(IReadOnlyList<ConnectionRow> rows, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Saves a sample and returns applications, identified by normalised executable path, that had no record in the
+    /// retained history before this sample. An empty history establishes a baseline instead of reporting everything.
+    /// Blocked observations and rows without a full executable path are never reported.
+    /// </summary>
+    internal async Task<IReadOnlyList<FirstObservedActivity>> RecordSnapshotAsync(IReadOnlyList<ConnectionRow> rows, CancellationToken cancellationToken = default)
     {
         await FileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -309,6 +324,21 @@ internal sealed class ConnectionHistoryService
             }
             await using var connection = await OpenConnectionAsync().ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
+            var knownPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hadHistory = false;
+            await using (var known = connection.CreateCommand())
+            {
+                known.Transaction = transaction;
+                known.CommandText = "SELECT DISTINCT application FROM history;";
+                await using var reader = await known.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    hadHistory = true;
+                    if (NormaliseExecutablePath(reader.GetString(0)) is { } knownPath)
+                        knownPaths.Add(knownPath);
+                }
+            }
+            var firstObserved = new List<FirstObservedActivity>();
             await using var upsert = connection.CreateCommand();
             upsert.Transaction = transaction;
             upsert.CommandText = """
@@ -329,13 +359,18 @@ internal sealed class ConnectionHistoryService
             foreach (var (name, _) in parameters)
                 upsert.Parameters.Add(name, SqliteType.Text);
 
-            var seenAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            var seenTime = DateTimeOffset.UtcNow;
+            var seenAt = seenTime.ToString("O", CultureInfo.InvariantCulture);
             foreach (var row in rows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (excludedPaths.Count > 0 &&
-                    (NormaliseExecutablePath(row.ExecutablePath) is not { } path || excludedPaths.Contains(path)))
+                var path = NormaliseExecutablePath(row.ExecutablePath);
+                if (excludedPaths.Count > 0 && (path is null || excludedPaths.Contains(path)))
                     continue;
+                if (hadHistory && path is not null && knownPaths.Add(path) &&
+                    !string.Equals(row.State, "Blocked", StringComparison.OrdinalIgnoreCase))
+                    firstObserved.Add(new(path, seenTime, row.Protocol, $"{row.RemoteAddress}:{row.RemotePort.Trim()}",
+                        row.State, row.Direction, CoverageGapPossible: false));
                 var values = new object?[]
                 {
                     ConnectionHistoryEntry.CreateKey(row), row.Application, row.Protocol,
@@ -364,6 +399,7 @@ internal sealed class ConnectionHistoryService
                 cancellationToken.ThrowIfCancellationRequested();
                 transaction.Commit();
             }
+            return firstObserved;
         }
         finally
         {

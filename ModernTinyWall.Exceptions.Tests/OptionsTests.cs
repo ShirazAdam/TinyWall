@@ -64,6 +64,22 @@ public sealed class OptionsTests
     }
 
     [TestMethod]
+    public async Task FirstObservedNotificationsAreOptInAndSnoozeSurvivesReload()
+    {
+        await File.WriteAllTextAsync(_path, """{"CollectConnectionHistory":true}""");
+        var service = new OptionsService(_path);
+        var options = await service.LoadAsync();
+        Assert.IsFalse(options.NotifyFirstObservedActivity);
+        Assert.IsNull(options.FirstObservedNotificationsSnoozedUntil);
+
+        var until = new DateTimeOffset(2026, 12, 21, 9, 30, 0, TimeSpan.Zero);
+        await service.SaveAsync(options with { NotifyFirstObservedActivity = true, FirstObservedNotificationsSnoozedUntil = until });
+        var reloaded = await new OptionsService(_path).LoadAsync();
+        Assert.IsTrue(reloaded.NotifyFirstObservedActivity);
+        Assert.AreEqual(until, reloaded.FirstObservedNotificationsSnoozedUntil);
+    }
+
+    [TestMethod]
     public async Task MissingSettingsDefaultToAllSeries()
     {
         var options = await new OptionsService(_path).LoadAsync();

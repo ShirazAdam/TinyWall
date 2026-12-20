@@ -46,6 +46,8 @@
                     ToolTipService.ToolTip="Select a connection to view observations for that application." />
             <Button Content="All applications" Click="AllApplications_Click" />
             <Button Content="Blocked activity digest" Click="BlockedDigest_Click" />
+            <Button x:Name="FirstObservedButton" Content="First observed" Click="FirstObserved_Click"
+                    ToolTipService.ToolTip="Applications first observed in retained activity history during this run." />
             <TextBlock Text="{x:Bind ViewModel.TimelineLabel, Mode=OneWay}" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" />
         </StackPanel>

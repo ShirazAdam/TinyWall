@@ -34,6 +34,7 @@ public partial class App : Application
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernTinyWall", "rule-change-history.json")));
         services.AddSingleton<IConnectionsService, ConnectionsService>();
         services.AddSingleton<ConnectionHistoryService>();
+        services.AddSingleton<FirstObservedNotificationQueue>();
         services.AddSingleton<FirewallPromptMonitor>();
         services.AddSingleton<FirewallPromptInbox>();
         services.AddSingleton(_ => new SettingsPageViewModel(new SettingsService(), new MaintenanceService(),

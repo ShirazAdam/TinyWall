@@ -13,6 +13,7 @@ using ModernTinyWall.TinyWall;
 using ModernTinyWall.Views;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -37,6 +38,7 @@ public sealed partial class MainWindow
     private readonly FirewallPromptInbox _promptInbox = App.Services.GetRequiredService<FirewallPromptInbox>();
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
+    private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
     private readonly FirewallPromptBacklog _firewallPromptBacklog = new();
     private readonly CancellationTokenSource _promptMonitoringCancellation = new();
@@ -91,6 +93,8 @@ public sealed partial class MainWindow
         _previousWindowProc = SetWindowLongPtr(_windowHandle, GwlpWndproc, Marshal.GetFunctionPointerForDelegate(_windowProc));
         _trayIconService.CommandInvoked += TrayIconService_CommandInvoked;
         _trayIconService.Initialise(_windowHandle);
+        _connectionHistoryService.ActivityFirstObserved += ConnectionHistoryService_ActivityFirstObserved;
+        _connectionHistoryService.HistoryCleared += _firstObservedQueue.Clear;
         _connectionHistoryService.SetWindowState(_isWindowVisible);
         var paletteAccelerator = new KeyboardAccelerator
         {
@@ -238,6 +242,8 @@ public sealed partial class MainWindow
         _windowSizeSaveTimer.Tick -= WindowSizeSaveTimer_Tick;
         AppWindow.Changed -= AppWindow_Changed;
         _connectionHistoryService.Stop();
+        _connectionHistoryService.ActivityFirstObserved -= ConnectionHistoryService_ActivityFirstObserved;
+        _connectionHistoryService.HistoryCleared -= _firstObservedQueue.Clear;
         _protectionModeTimer.Stop();
         _protectionModeTimer.Tick -= ProtectionModeTimer_Tick;
         ShellNavigation.ActualThemeChanged -= ShellNavigation_ActualThemeChanged;
@@ -795,6 +801,21 @@ public sealed partial class MainWindow
     private void ProtectionModeTimer_Tick(object? sender, object args)
     {
         RefreshProtectionModeInBackground();
+        ShowPendingFirstObservedNotification();
+    }
+
+    private void ConnectionHistoryService_ActivityFirstObserved(IReadOnlyList<FirstObservedActivity> activities)
+    {
+        _firstObservedQueue.Add(activities, DateTimeOffset.Now);
+        DispatcherQueue.TryEnqueue(ShowPendingFirstObservedNotification);
+    }
+
+    private void ShowPendingFirstObservedNotification()
+    {
+        if (_isTerminating || _firstObservedQueue.TryTakeNotification(DateTimeOffset.Now) is not { } notification)
+            return;
+        if (!_trayIconService.ShowNotification(notification.Title, notification.Message, "firstObservedReview"))
+            Debug.WriteLine("Could not show the first observed activity notification.");
     }
 
     private void RefreshProtectionModeInBackground()
@@ -908,6 +929,10 @@ public sealed partial class MainWindow
                 case "activityHistory":
                     ShowPage(typeof(ConnectionHistoryPage));
                     break;
+                case "firstObservedReview":
+                    _firstObservedQueue.RequestReview();
+                    ShowPage(typeof(ConnectionHistoryPage));
+                    break;
                 case "processes":
                     ShowPage(typeof(ProcessesPage));
                     break;
@@ -1011,6 +1036,7 @@ public sealed partial class MainWindow
         {
             var options = await _optionsService.LoadAsync().ConfigureAwait(false);
             _connectionHistoryService.Configure(options);
+            _firstObservedQueue.Configure(options, DateTimeOffset.Now);
         }
         catch (Exception ex)
         {
