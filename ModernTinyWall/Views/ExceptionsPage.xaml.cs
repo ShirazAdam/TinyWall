@@ -75,6 +75,58 @@ public sealed partial class ExceptionsPage : Page
             _ => 0
         };
         ViewModel.SetFilters(type, policy, ageDays);
+        ViewModel.SetTargetFilter(TargetFilter.SelectedIndex switch
+        {
+            1 => RuleTargetStatus.NotFound,
+            2 => RuleTargetStatus.CannotVerify,
+            3 => RuleTargetStatus.Present,
+            _ => null
+        });
+    }
+
+    private async void ReviewTargets_Click(object sender, RoutedEventArgs e)
+    {
+        var review = ViewModel.GetTargetReview();
+        if (review.Count == 0)
+        {
+            await _dialogueService.ShowMessageAsync(XamlRoot, "Review missing targets",
+                "Every checked executable and service rule's target file was found. Package and global rules are not checked.");
+            return;
+        }
+
+        var notFound = review.Count(row => row.TargetStatus == RuleTargetStatus.NotFound);
+        var list = new ListView
+        {
+            ItemsSource = review.Select(row => $"{(row.TargetStatus == RuleTargetStatus.NotFound ? "Not found" : "Cannot verify")}: {row.Name} ({row.Policy})\n{row.IconPath}\n{row.TargetReason}").ToArray(),
+            SelectionMode = ListViewSelectionMode.None,
+            MaxHeight = 320
+        };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Not found means the file is missing from a ready local fixed drive whose folder could be listed; the application may have been uninstalled or moved. " +
+                "Cannot verify covers network, removable or disconnected drives, inaccessible folders and paths the service resolves itself, so those rules may still be in use. " +
+                "Nothing is removed automatically. Recommended action: confirm the application is no longer installed, then show these rules, select the ones to remove and use Remove selected.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        panel.Children.Add(list);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"Review missing targets ({notFound} not found, {review.Count - notFound} cannot verify)",
+            Content = panel,
+            PrimaryButtonText = "Show not found",
+            IsPrimaryButtonEnabled = notFound > 0,
+            SecondaryButtonText = "Show cannot verify",
+            IsSecondaryButtonEnabled = review.Count > notFound,
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close
+        };
+        var result = await ShowDialogAsync(dialog);
+        if (result == ContentDialogResult.Primary)
+            TargetFilter.SelectedIndex = 1;
+        else if (result == ContentDialogResult.Secondary)
+            TargetFilter.SelectedIndex = 2;
     }
 
     private void ExceptionsList_SelectionChanged(object sender, SelectionChangedEventArgs e)

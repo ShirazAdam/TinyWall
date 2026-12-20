@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.7**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.8**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -24,7 +24,7 @@ Modern TinyWall is **4.8.7**; legacy TinyWall and the versioned shared libraries
 - **A compact Overview:** protection status, established TCP connection counts, a five-minute traffic chart and all five protection modes. The selected mode reflects verified service state, not an assumed default.
 - **Six selectable traffic series:** Internet, local and total upload/download, with smooth filled curves, automatic scaling and an inline legend. Selections are saved immediately and survive restarts.
 - **Subtle motion:** animated navigation, page fades and protection-tile hover effects, respecting Windows animation settings. Dashboard sampling pauses while hidden or minimised.
-- **Protection health and rule review:** the Overview explains verified firewall and traffic-tracking status; Exceptions flags possible duplicate, broad or ageing rules for review without changing them.
+- **Protection health and rule review:** the Overview explains verified firewall and traffic-tracking status; Exceptions flags possible duplicate, broad or ageing rules, and rules whose application file was not found, for review without changing them.
 - **Command palette:** press **Ctrl+K** or choose **Search commands** to find Modern TinyWall pages and workflows.
 - **Private connection history:** optional local-only history captures observed active, listening and recent blocked connections while the window is visible. It is off by default, supports 7/30/90-day retention, and can be cleared from the Activity history or Options views.
 - **Flexible temporary allowances:** blocked-connection prompts offer 5 minutes, 30 minutes, 1, 4, 9 or 19 hours, or until restart. Temporary exceptions show their expiry status in Exceptions.
@@ -106,7 +106,11 @@ The **Activity history** view is available only in Modern TinyWall. History coll
 
 Select a history record and choose **Application timeline** to filter by application, or choose **Blocked activity digest** to summarise stored blocked records. Repeated observations of the same connection are coalesced, so first/last seen do not imply continuous activity and digest counts are not firewall-event or connection-attempt counts.
 
-The Exceptions view's rule-health notices are advisory checks for repeated subjects, global or unrestricted policies, and rules older than six months. They do not determine effective firewall precedence or modify rules automatically. Temporary connection allowances use the service's existing durations from five minutes through 19 hours and until restart; the Exceptions view displays their remaining time when it can be calculated. The service's value named `FOR_24_HOURS` is 1,140 minutes, so the Modern client labels it as 19 hours rather than promising 24 hours.
+The Exceptions view's rule-health notices are advisory checks for repeated subjects, global or unrestricted policies, and rules older than six months. They do not determine effective firewall precedence or modify rules automatically.
+
+Exceptions also checks each executable and service rule's target file when the list is refreshed, and the **Target file** filter and **Missing targets** review use the result. A rule is reported as **Not found** only when its file is on a ready fixed local drive and the nearest existing folder can be listed without it, which usually means the application was uninstalled or moved. Network and UNC paths, removable, disconnected or unready drives, folders this account cannot list, device or relative paths, paths containing variables or wildcards, and transient file-system errors are reported as **Cannot verify** with the reason, because the rule may still apply. The check runs with your account rather than the service's, so some protected locations are expected to be unverifiable. Package and global rules are not checked. Nothing is removed automatically: confirm the application is gone, filter to the rules, select them and use **Remove selected**, which is confirmed and recorded in Rule history.
+
+Temporary connection allowances use the service's existing durations from five minutes through 19 hours and until restart; the Exceptions view displays their remaining time when it can be calculated. The service's value named `FOR_24_HOURS` is 1,140 minutes, so the Modern client labels it as 19 hours rather than promising 24 hours.
 
 Exception tags are stored in the Modern TinyWall options file on this PC and do not alter firewall policy or follow exported TinyWall settings. They remain attached when edited in Modern TinyWall, but recreating a rule elsewhere can give it a new identity and lose the association. Multiple selected exceptions can be removed together after confirmation; a missing selection or conflicting service update is rejected.
 
