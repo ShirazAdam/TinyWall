@@ -39,6 +39,7 @@ public sealed partial class MainWindow
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
     private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
+    private readonly DataUsageBudgetMonitor _dataUsageBudgetMonitor = App.Services.GetRequiredService<DataUsageBudgetMonitor>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
     private readonly FirewallPromptBacklog _firewallPromptBacklog = new();
     private readonly CancellationTokenSource _promptMonitoringCancellation = new();
@@ -95,6 +96,8 @@ public sealed partial class MainWindow
         _trayIconService.Initialise(_windowHandle);
         _connectionHistoryService.ActivityFirstObserved += ConnectionHistoryService_ActivityFirstObserved;
         _connectionHistoryService.HistoryCleared += _firstObservedQueue.Clear;
+        _dataUsageBudgetMonitor.BudgetsReached += DataUsageBudgetMonitor_BudgetsReached;
+        _dataUsageBudgetMonitor.Start();
         _connectionHistoryService.SetWindowState(_isWindowVisible);
         var paletteAccelerator = new KeyboardAccelerator
         {
@@ -244,6 +247,8 @@ public sealed partial class MainWindow
         _connectionHistoryService.Stop();
         _connectionHistoryService.ActivityFirstObserved -= ConnectionHistoryService_ActivityFirstObserved;
         _connectionHistoryService.HistoryCleared -= _firstObservedQueue.Clear;
+        _dataUsageBudgetMonitor.Stop();
+        _dataUsageBudgetMonitor.BudgetsReached -= DataUsageBudgetMonitor_BudgetsReached;
         _protectionModeTimer.Stop();
         _protectionModeTimer.Tick -= ProtectionModeTimer_Tick;
         ShellNavigation.ActualThemeChanged -= ShellNavigation_ActualThemeChanged;
@@ -809,6 +814,13 @@ public sealed partial class MainWindow
         _firstObservedQueue.Add(activities, DateTimeOffset.Now);
         DispatcherQueue.TryEnqueue(ShowPendingFirstObservedNotification);
     }
+
+    private void DataUsageBudgetMonitor_BudgetsReached(DataUsageBudgetNotification notification) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isTerminating && !_trayIconService.ShowNotification(notification.Title, notification.Message, "dataUsage"))
+                Debug.WriteLine("Could not show the data usage budget notification.");
+        });
 
     private void ShowPendingFirstObservedNotification()
     {

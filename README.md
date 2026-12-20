@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.10**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.11**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -36,6 +36,7 @@ Modern TinyWall is **4.8.10**; legacy TinyWall and the versioned shared librarie
 - **Connection context:** the blocked prompt checks the executable's embedded signature using Windows trust and cached revocation information; connection details show local address classifications without external lookups.
 - **History insights:** view the sampled observations for one application or a digest of stored blocked-connection records by application.
 - **First observed activity notifications:** optionally receive grouped tray notifications when an application's executable path is first observed in the retained activity history. These are not security verdicts, can be snoozed, and are reviewable from Activity history.
+- **Data usage budget alerts:** set daily or rolling 30-day limits for all applications or one executable, and get a single tray notification when recorded usage reaches a limit. Alerts never block or throttle traffic.
 - **Improved Connections:** aligned columns, horizontal scrolling on narrower windows, and **Filter/Refresh** from either the button or Enter/Return in the search box.
 - **Adjustable tables:** headers remain visible while scrolling, column edges can be dragged to resize, and heading clicks switch between ascending and descending ordering. Each table remembers its widths and sort choice on this PC; new tables default to the first name column, ascending.
 - **Task Manager-style grouping:** rows for the same application are grouped under one row showing a total count, such as `chrome.exe (12)`, with an arrow to expand or collapse the group.
@@ -196,6 +197,14 @@ The **updated TinyWall service must be installed and running**. Its privileged W
 Local means private, loopback, link-local, IPv6 unique/site-local, shared-address (`100.64.0.0/10`), and multicast/broadcast addresses. Public remote addresses count as Internet. This is address-based, so private-address VPN traffic counts as Local and VPN/tunnel overhead may be attributed separately. ETW TCP/UDP byte sizes are not billing-grade interface counters: they do not include all link-layer overhead, retransmission events, or other protocols. Loopback traffic can count on both the sending and receiving application.
 
 Shared hosts such as `svchost.exe` are grouped by executable, not separated into services; packaged applications are also identified by their executable path. System traffic has a System row. Events whose executable cannot be resolved (for example, a protected or already-exited process) have an explicit Unattributed traffic row rather than being silently discarded. Collection failures, detected ETW event loss, and interrupted collection are surfaced in the view; incomplete-history warnings persist across service restarts. Period totals only include times when the service was recording.
+
+### Budget alerts
+
+Choose **Data usage → Budget alerts** to add up to 20 budgets. Each applies to all applications or one exact executable path, counts Internet traffic only or Internet plus local traffic, and has a limit in MiB or GiB for **Today** (the local calendar day, resetting at local midnight) or **Rolling 30 days** (today and the previous 29 local days). Calendar-month budgets are not offered because the service provides only today, last 7/30 days and all-time totals; Modern TinyWall does not reconstruct month-to-date usage. Budgets are alert only: nothing is blocked or throttled, and firewall settings are unchanged.
+
+While Modern TinyWall is running, including when hidden in the notification area, it reads the service's totals about once a minute and shows one grouped tray notification for budgets newly reached; selecting it opens Data usage. Turn **Show budget notifications** off to keep statuses without notifications. Nothing is checked while Modern TinyWall is closed; a budget still at or over its limit is reported at the next check. Each budget is reported once per period. Its crossing state is saved in `%LocalAppData%\ModernTinyWall\options.json`, so restarting the app does not repeat an alert. A daily budget re-arms at the next local day, and a rolling budget re-arms only after usage drops below 90% of its limit. Changing or removing a budget, or a new tracking start in the service's usage history, also re-arms it. A reading taken across local midnight is skipped. Saved budgets with invalid or unknown periods, traffic types, paths or limits, duplicates, and any beyond 20 are ignored when loading.
+
+Budget totals use the same service data as this view, so its limits apply: tracking starts when collection began, service downtime and lost events are missing, other protocols and some overhead are excluded, and loopback traffic can count twice as local. Totals usually undercount and are not a provider's measurement. Each budget's status states when tracking began within its period, and shows service warnings or an unavailable reading, which never triggers an alert. Application budgets match the exact normalised executable path; shared hosts such as `svchost.exe` combine all of their services, and System or Unattributed traffic counts only towards all-application budgets.
 
 ## Current development focus
 
