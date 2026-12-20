@@ -26,6 +26,9 @@ internal sealed record ModernTinyWallOptions
     public int ConnectionHistoryRetentionDays { get; init; } = 30;
     public bool NotifyFirstObservedActivity { get; init; }
     public DateTimeOffset? FirstObservedNotificationsSnoozedUntil { get; init; }
+    public DataUsageBudget[]? DataUsageBudgets { get; init; } = [];
+    public DataUsageBudgetAlert[]? DataUsageBudgetAlerts { get; init; } = [];
+    public bool DataUsageBudgetNotificationsEnabled { get; init; } = true;
     public bool OnboardingComplete { get; init; }
     public Dictionary<Guid, string> RuleTags { get; init; } = new();
     public Dictionary<string, TablePreferences> Tables { get; init; } = new();
