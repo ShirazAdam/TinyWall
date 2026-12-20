@@ -334,6 +334,66 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task<string> ExportRuleBackupAsync(IReadOnlyCollection<Guid> ids, string filePath)
+    {
+        IsRefreshing = true;
+        try
+        {
+            var result = await _exceptionStore.ExportRuleBackupAsync(ids, _ruleTags, filePath);
+            StatusMessage = result.Message;
+            return result.Message;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not back up rules: {ex.Message}";
+            return StatusMessage;
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+    }
+
+    public async Task<string> ApplyRuleImportAsync(RuleImportPreview preview, bool replaceConflicts)
+    {
+        IsRefreshing = true;
+        string message;
+        try
+        {
+            var result = await _exceptionStore.ApplyRuleImportAsync(preview, replaceConflicts);
+            message = result.Message;
+            if (result.Tags.Count > 0)
+            {
+                try
+                {
+                    await _optionsService.UpdateAsync(options =>
+                    {
+                        var updated = new Dictionary<Guid, string>(options.RuleTags);
+                        foreach (var (id, tags) in result.Tags)
+                            updated[id] = tags;
+                        return options with { RuleTags = updated };
+                    });
+                }
+                catch (Exception ex)
+                {
+                    message += $" Rule tags could not be saved on this PC: {ex.Message}";
+                }
+            }
+            if (result.Success)
+                await RefreshAsync(SearchText);
+        }
+        catch (Exception ex)
+        {
+            message = $"Could not import rules: {ex.Message}";
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+        StatusMessage = message;
+        return message;
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

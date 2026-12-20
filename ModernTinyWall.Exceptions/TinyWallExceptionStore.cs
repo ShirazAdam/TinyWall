@@ -71,6 +71,122 @@ public sealed class TinyWallExceptionStore : ITinyWallExceptionStore
     public Task<ExceptionMutationResult> UndoRuleChangeAsync(Guid changeId, CancellationToken cancellationToken = default) =>
         Task.Run(() => UndoRuleChange(changeId, cancellationToken), cancellationToken);
 
+    public Task<RuleBackupExportResult> ExportRuleBackupAsync(IReadOnlyCollection<Guid> exceptionIds, IReadOnlyDictionary<Guid, string> tags,
+        string filePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionIds);
+        ArgumentNullException.ThrowIfNull(tags);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var ids = exceptionIds.ToHashSet();
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ids.Count == 0)
+                return new RuleBackupExportResult(false, "Select at least one exception to back up.");
+
+            var changeset = Guid.Empty;
+            var response = _controller.GetServerConfig(out var config, out _, ref changeset);
+            if (response != MessageType.GET_SETTINGS || config is null)
+                return new RuleBackupExportResult(false, ExceptionStoreStrings.CouldNotLoadSettings);
+            var selected = config.ActiveProfile.AppExceptions.Where(ex => ids.Contains(ex.Id)).ToArray();
+            if (selected.Length != ids.Count)
+                return new RuleBackupExportResult(false, "The selected exceptions have changed. Refresh and try again.");
+
+            var exported = selected.Where(ex => ex.Timer == AppExceptionTimer.Permanent).ToArray();
+            var skipped = selected.Length - exported.Length;
+            if (exported.Length == 0)
+                return new RuleBackupExportResult(false, "Only temporary allowances were selected; they are not backed up because their expiry cannot be carried over.", 0, skipped);
+
+            var content = RuleBackup.Write(config.ActiveProfileName,
+                exported.Select(ex => (ex, tags.TryGetValue(ex.Id, out var value) ? RuleBackup.NormaliseTags(value) : string.Empty)), DateTime.UtcNow);
+            cancellationToken.ThrowIfCancellationRequested();
+            var temporaryPath = filePath + ".tmp";
+            try
+            {
+                File.WriteAllBytes(temporaryPath, content);
+                File.Move(temporaryPath, filePath, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new RuleBackupExportResult(false, $"Could not write the rule backup: {ex.Message}");
+            }
+            finally
+            {
+                try { File.Delete(temporaryPath); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            var message = $"Backed up {exported.Length} rule{(exported.Length == 1 ? string.Empty : "s")} from profile \"{config.ActiveProfileName}\".";
+            if (skipped > 0)
+                message += $" {skipped} temporary allowance{(skipped == 1 ? " was" : "s were")} not included.";
+            return new RuleBackupExportResult(true, message, exported.Length, skipped);
+        }, cancellationToken);
+    }
+
+    public Task<RuleImportPreview> PreviewRuleImportAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (new FileInfo(filePath).Length > RuleBackup.MaxFileBytes)
+                throw new InvalidDataException("The rule backup is too large.");
+            var document = RuleBackup.Read(File.ReadAllBytes(filePath));
+
+            var changeset = Guid.Empty;
+            var response = _controller.GetServerConfig(out var config, out _, ref changeset);
+            if (response != MessageType.GET_SETTINGS || config is null)
+                throw new InvalidOperationException(ExceptionStoreStrings.CouldNotLoadSettings);
+
+            return new RuleImportPreview(document.SourceProfile, document.CreatedUtc, RuleBackup.Plan(config.ActiveProfile, document.Entries))
+            {
+                Entries = document.Entries,
+                Changeset = changeset,
+                Baseline = RuleBackup.Baseline(config.ActiveProfile)
+            };
+        }, cancellationToken);
+    }
+
+    public Task<RuleImportResult> ApplyRuleImportAsync(RuleImportPreview preview, bool replaceConflicts, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var noTags = new Dictionary<Guid, string>();
+            var count = preview.AddCount + (replaceConflicts ? preview.ConflictCount : 0);
+            if (count == 0)
+                return new RuleImportResult(false, "Nothing to import; no settings were saved.", noTags);
+
+            var changeset = Guid.Empty;
+            var response = _controller.GetServerConfig(out var config, out _, ref changeset);
+            if (response != MessageType.GET_SETTINGS || config is null)
+                return new RuleImportResult(false, ExceptionStoreStrings.CouldNotLoadSettings, noTags);
+            if (changeset != preview.Changeset || RuleBackup.Baseline(config.ActiveProfile) != preview.Baseline)
+                return new RuleImportResult(false, "Rules changed after the preview was created; no settings were saved. Preview the import again.", noTags);
+
+            var before = Snapshot(config);
+            var tags = RuleBackup.Apply(config, preview.Entries, preview.Items, replaceConflicts);
+            cancellationToken.ThrowIfCancellationRequested();
+            var replaced = replaceConflicts ? preview.ConflictCount : 0;
+            var saved = SaveExceptions(config, changeset,
+                $"Imported {count} rule{(count == 1 ? string.Empty : "s")}{(replaced > 0 ? $", replacing existing rules for {replaced}" : string.Empty)}.",
+                before, cancellationToken, alreadyReviewed: true);
+            if (!saved.Success)
+                return new RuleImportResult(false, saved.Message, noTags, saved.HasWarning);
+            if (tags.Count == 0)
+                return new RuleImportResult(true, saved.Message, noTags, saved.HasWarning);
+
+            var verifyChangeset = Guid.Empty;
+            if (_controller.GetServerConfig(out var current, out _, ref verifyChangeset) != MessageType.GET_SETTINGS || current is null)
+                return new RuleImportResult(true, $"{saved.Message} Tags were not restored because the imported rules could not be verified.", noTags, true);
+            var confirmed = current.ActiveProfile.AppExceptions.Select(ex => ex.Id).ToHashSet();
+            var restored = tags.Where(pair => confirmed.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+            return restored.Count == tags.Count
+                ? new RuleImportResult(true, saved.Message, restored, saved.HasWarning)
+                : new RuleImportResult(true, $"{saved.Message} Tags for {tags.Count - restored.Count} rule{(tags.Count - restored.Count == 1 ? string.Empty : "s")} were not restored because the service changed their identity.", restored, true);
+        }, cancellationToken);
+    }
+
     public Task<IReadOnlyList<ExceptionRow>> GetExceptionsAsync(ExceptionQuery query, CancellationToken cancellationToken = default)
     {
         return Task.Run<IReadOnlyList<ExceptionRow>>(() => BuildExceptions(query, cancellationToken), cancellationToken);

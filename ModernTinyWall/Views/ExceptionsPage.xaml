@@ -120,6 +120,10 @@
             <Button Content="Modify" Command="{x:Bind ModifyCommand}" />
             <Button Content="Edit tags" Click="EditTags_Click" />
             <Button Content="Rule history" Click="RuleHistory_Click" />
+            <Button Content="Back up selected" Click="BackUpRules_Click"
+                    ToolTipService.ToolTip="Save the selected rules to a Modern TinyWall rule backup" />
+            <Button Content="Import backup" Click="ImportRules_Click"
+                    ToolTipService.ToolTip="Preview and import rules from a Modern TinyWall rule backup" />
             <Button Content="Remove selected" Command="{x:Bind RemoveCommand}" />
             <Button Content="Remove all" Command="{x:Bind RemoveAllCommand}" />
         </StackPanel>

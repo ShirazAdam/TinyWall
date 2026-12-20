@@ -23,4 +23,7 @@ public interface ITinyWallExceptionStore
     Task<ExceptionMutationResult> ApplyFirewallPromptDecisionAsync(FirewallLogEntry entry, FirewallPromptDecision decision, AppExceptionTimer temporaryDuration, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RuleChangeRecord>> GetRuleChangeHistoryAsync(CancellationToken cancellationToken = default);
     Task<ExceptionMutationResult> UndoRuleChangeAsync(Guid changeId, CancellationToken cancellationToken = default);
+    Task<RuleBackupExportResult> ExportRuleBackupAsync(IReadOnlyCollection<Guid> exceptionIds, IReadOnlyDictionary<Guid, string> tags, string filePath, CancellationToken cancellationToken = default);
+    Task<RuleImportPreview> PreviewRuleImportAsync(string filePath, CancellationToken cancellationToken = default);
+    Task<RuleImportResult> ApplyRuleImportAsync(RuleImportPreview preview, bool replaceConflicts, CancellationToken cancellationToken = default);
 }

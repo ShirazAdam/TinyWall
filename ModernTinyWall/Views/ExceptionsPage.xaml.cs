@@ -191,6 +191,85 @@ public sealed partial class ExceptionsPage : Page
             await ViewModel.RemoveAllAsync();
     }
 
+    private const string RuleBackupPortability =
+        "Each rule's subject, policy (ports, rule lists and local-network scope), child-process setting and local tags are kept. " +
+        "Temporary allowances are not included. Rules are imported into the active profile, rule history is not transferred, " +
+        "and executable or service paths must exist at the same location on the PC that imports the backup.";
+
+    private async void BackUpRules_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = ExceptionsList.SelectedItems.OfType<ExceptionRowViewModel>().ToArray();
+        if (selected.Length == 0)
+        {
+            await _dialogueService.ShowMessageAsync(XamlRoot, "Back up rules",
+                "Select the rules to include in the backup. Use filters and multiple selection to choose a subset.");
+            return;
+        }
+
+        if (!await _dialogueService.ConfirmAsync(XamlRoot, "Back up rules",
+                $"Back up {selected.Length} selected rule{(selected.Length == 1 ? string.Empty : "s")}?\n\n{RuleBackupPortability}", "Choose file"))
+            return;
+        var path = FilePickerService.PickSaveRuleBackupFile(WindowNative.GetWindowHandle(App.MainWindow), "Back up selected rules",
+            $"ModernTinyWall-rules-{DateTime.Now:yyyyMMdd}.twrules");
+        if (path is null)
+            return;
+        var message = await ViewModel.ExportRuleBackupAsync(selected.Select(row => row.Id).ToArray(), path);
+        await _dialogueService.ShowMessageAsync(XamlRoot, "Back up rules", message);
+    }
+
+    private async void ImportRules_Click(object sender, RoutedEventArgs e)
+    {
+        var path = FilePickerService.PickOpenRuleBackupFile(WindowNative.GetWindowHandle(App.MainWindow), "Import rule backup");
+        if (path is null)
+            return;
+
+        RuleImportPreview preview;
+        try
+        {
+            preview = await _exceptionStore.PreviewRuleImportAsync(path);
+        }
+        catch (Exception ex)
+        {
+            await _dialogueService.ShowMessageAsync(XamlRoot, "Import rule backup", $"Could not preview the backup; nothing was changed: {ex.Message}");
+            return;
+        }
+
+        var replace = new CheckBox
+        {
+            Content = $"Replace existing rules for {preview.ConflictCount} conflicting subject{(preview.ConflictCount == 1 ? string.Empty : "s")}",
+            IsEnabled = preview.ConflictCount > 0
+        };
+        var details = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = RuleBackupPortability, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(replace);
+        panel.Children.Add(new ScrollViewer { Content = details, MaxHeight = 320 });
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Preview rule import",
+            Content = panel,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        void Update()
+        {
+            var replaceConflicts = replace.IsChecked == true;
+            var count = preview.AddCount + (replaceConflicts ? preview.ConflictCount : 0);
+            details.Text = preview.Describe(replaceConflicts);
+            dialog.PrimaryButtonText = $"Import {count} rule{(count == 1 ? string.Empty : "s")}";
+            dialog.IsPrimaryButtonEnabled = count > 0;
+        }
+        replace.Checked += (_, _) => Update();
+        replace.Unchecked += (_, _) => Update();
+        Update();
+
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary)
+            return;
+        var message = await ViewModel.ApplyRuleImportAsync(preview, replace.IsChecked == true);
+        await _dialogueService.ShowMessageAsync(XamlRoot, "Import rule backup", message);
+    }
+
     private async void RuleHistory_Click(object sender, RoutedEventArgs e)
     {
         try

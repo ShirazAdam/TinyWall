@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.6**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.7**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -32,6 +32,7 @@ Modern TinyWall is **4.8.6**; legacy TinyWall and the versioned shared libraries
 - **Rule previews and history:** review exception scope before applying changes and undo a confirmed change only when the service settings still match the recorded revision.
 - **First-run guidance and tray status:** a one-time guide explains service status and rule scope; the tray menu uses a compact status line, while the tooltip retains the longer status or action error.
 - **Local rule organisation:** add and filter local tags, or select and remove several exceptions in one confirmed service update.
+- **Selective rule backup:** back up selected exceptions to a Modern TinyWall rule backup and import one after previewing additions, conflicts and skipped or invalid entries.
 - **Connection context:** the blocked prompt checks the executable's embedded signature using Windows trust and cached revocation information; connection details show local address classifications without external lookups.
 - **History insights:** view the sampled observations for one application or a digest of stored blocked-connection records by application.
 - **Improved Connections:** aligned columns, horizontal scrolling on narrower windows, and **Filter/Refresh** from either the button or Enter/Return in the search box.
@@ -108,6 +109,8 @@ Select a history record and choose **Application timeline** to filter by applica
 The Exceptions view's rule-health notices are advisory checks for repeated subjects, global or unrestricted policies, and rules older than six months. They do not determine effective firewall precedence or modify rules automatically. Temporary connection allowances use the service's existing durations from five minutes through 19 hours and until restart; the Exceptions view displays their remaining time when it can be calculated. The service's value named `FOR_24_HOURS` is 1,140 minutes, so the Modern client labels it as 19 hours rather than promising 24 hours.
 
 Exception tags are stored in the Modern TinyWall options file on this PC and do not alter firewall policy or follow exported TinyWall settings. They remain attached when edited in Modern TinyWall, but recreating a rule elsewhere can give it a new identity and lose the association. Multiple selected exceptions can be removed together after confirmation; a missing selection or conflicting service update is rejected.
+
+**Exceptions → Back up selected** saves the selected exceptions from the active profile to a `.twrules` file. This Modern-only format is separate from the full TinyWall settings export (`.tws`), which is unchanged. Each entry keeps the service's own exception data — subject, policy (including ports, rule lists and local-network scope) and child-process inheritance — plus the rule's local tags. Temporary allowances are not backed up because their expiry cannot be carried over. **Import backup** reads the file without changing anything and previews every entry as an addition, a conflict with existing rules for the same subject, already present or duplicated, or invalid (for example malformed, unsupported or temporary). Conflicts are skipped unless you choose to replace existing rules for those subjects. Imports go into the active profile in one service update recorded in Rule history, and are refused if the exceptions changed after the preview. Rule identities are kept when unused, otherwise new ones are assigned; tags are restored only for rules the service confirms after saving. Profile membership and rule history are not transferred, and executable or service paths must exist at the same location on the importing PC.
 
 Press **Ctrl+K** or select **Search commands** in the navigation pane to find pages by name or purpose. The first-run guide explains the relationship between the Modern client and the firewall service; it does not install or start the service. High-contrast themes continue to use Windows system colours, and the guide and palette are keyboard-accessible.
 
