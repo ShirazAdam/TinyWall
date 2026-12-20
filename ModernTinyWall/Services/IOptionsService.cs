@@ -21,6 +21,8 @@ internal sealed record ModernTinyWallOptions
     public bool ShowConnectionsCard { get; init; } = true;
     public bool ShowBlockedTrafficCard { get; init; } = true;
     public bool CollectConnectionHistory { get; init; }
+    public bool CollectConnectionHistoryInTray { get; init; }
+    public string[] ConnectionHistoryExcludedPaths { get; init; } = [];
     public int ConnectionHistoryRetentionDays { get; init; } = 30;
     public bool OnboardingComplete { get; init; }
     public Dictionary<Guid, string> RuleTags { get; init; } = new();

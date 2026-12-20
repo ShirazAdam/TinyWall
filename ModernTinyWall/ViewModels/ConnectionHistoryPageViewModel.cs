@@ -70,9 +70,7 @@ internal sealed class ConnectionHistoryPageViewModel : INotifyPropertyChanged
             foreach (var entry in entries)
                 Entries.Add(entry);
 
-            StatusMessage = _historyService.LastError is { Length: > 0 } error
-                ? error
-                : $"{Entries.Count:N0} recorded connection{(Entries.Count == 1 ? string.Empty : "s")}";
+            StatusMessage = $"{Entries.Count:N0} recorded connection{(Entries.Count == 1 ? string.Empty : "s")}";
         }
         catch (Exception ex)
         {

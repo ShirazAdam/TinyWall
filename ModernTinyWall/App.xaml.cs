@@ -52,5 +52,6 @@ public partial class App : Application
             window.StartInTray();
         else
             window.Activate();
+        _ = window.ConfigureConnectionHistoryAsync();
     }
 }

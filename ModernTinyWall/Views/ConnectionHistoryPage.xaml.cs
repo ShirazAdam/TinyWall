@@ -15,6 +15,7 @@ namespace ModernTinyWall.Views;
 public sealed partial class ConnectionHistoryPage : Page
 {
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly ConnectionHistoryService _historyService = App.Services.GetRequiredService<ConnectionHistoryService>();
     internal ConnectionHistoryPageViewModel ViewModel { get; } =
         new(App.Services.GetRequiredService<ConnectionHistoryService>());
 
@@ -40,9 +41,22 @@ public sealed partial class ConnectionHistoryPage : Page
         _searchTimer.Tick += SearchTimer_Tick;
     }
 
-    private async void Page_Loaded(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
+    private async void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        _historyService.CoverageChanged += HistoryCoverageChanged;
+        UpdateHistoryCoverage();
+        await ViewModel.RefreshAsync();
+    }
 
-    private void Page_Unloaded(object sender, RoutedEventArgs e) => _searchTimer.Stop();
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _historyService.CoverageChanged -= HistoryCoverageChanged;
+        _searchTimer.Stop();
+    }
+
+    private void HistoryCoverageChanged() => DispatcherQueue.TryEnqueue(UpdateHistoryCoverage);
+
+    private void UpdateHistoryCoverage() => HistoryCoverage.Text = _historyService.GetCoverageText();
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {

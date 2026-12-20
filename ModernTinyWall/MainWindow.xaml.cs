@@ -50,6 +50,7 @@ public sealed partial class MainWindow
     private int _traySnapshotRefreshInProgress;
     private bool _isTerminating;
     private bool _isWindowVisible = true;
+    private bool _isHiddenToTray;
     private readonly UISettings _uiSettings = new();
     private Type? _pendingPageType;
     private bool _isNavigating;
@@ -90,8 +91,7 @@ public sealed partial class MainWindow
         _previousWindowProc = SetWindowLongPtr(_windowHandle, GwlpWndproc, Marshal.GetFunctionPointerForDelegate(_windowProc));
         _trayIconService.CommandInvoked += TrayIconService_CommandInvoked;
         _trayIconService.Initialise(_windowHandle);
-        _connectionHistoryService.SetWindowVisible(_isWindowVisible);
-        _ = ConfigureConnectionHistoryAsync();
+        _connectionHistoryService.SetWindowState(_isWindowVisible);
         var paletteAccelerator = new KeyboardAccelerator
         {
             Key = VirtualKey.K,
@@ -237,7 +237,7 @@ public sealed partial class MainWindow
         _windowSizeSaveTimer.Stop();
         _windowSizeSaveTimer.Tick -= WindowSizeSaveTimer_Tick;
         AppWindow.Changed -= AppWindow_Changed;
-        _connectionHistoryService.SetWindowVisible(false);
+        _connectionHistoryService.Stop();
         _protectionModeTimer.Stop();
         _protectionModeTimer.Tick -= ProtectionModeTimer_Tick;
         ShellNavigation.ActualThemeChanged -= ShellNavigation_ActualThemeChanged;
@@ -751,8 +751,8 @@ public sealed partial class MainWindow
     private IntPtr WndProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam)
     {
         if (message == WmShowWindow)
-            SetWindowVisibility(wParam != IntPtr.Zero);
-        else if (message == WmSize)
+            SetWindowVisibility(wParam != IntPtr.Zero, wParam == IntPtr.Zero && _isHiddenToTray);
+        else if (message == WmSize && !_isHiddenToTray)
             SetWindowVisibility(wParam.ToInt32() != SizeMinimized);
 
         if ((message == WmClose && !_isTerminating && ShouldCloseToTray()) || (message == WmSyscommand && (wParam.ToInt64() & 0xFFF0) == ScMinimise && ShouldMinimiseToTray()))
@@ -1005,12 +1005,12 @@ public sealed partial class MainWindow
         };
     }
 
-    private async Task ConfigureConnectionHistoryAsync()
+    internal async Task ConfigureConnectionHistoryAsync()
     {
         try
         {
             var options = await _optionsService.LoadAsync().ConfigureAwait(false);
-            _connectionHistoryService.Configure(options.CollectConnectionHistory, options.ConnectionHistoryRetentionDays);
+            _connectionHistoryService.Configure(options);
         }
         catch (Exception ex)
         {
@@ -1260,6 +1260,7 @@ public sealed partial class MainWindow
     public void TerminateApplication()
     {
         _isTerminating = true;
+        _connectionHistoryService.Stop();
         Close();
     }
 
@@ -1355,17 +1356,19 @@ public sealed partial class MainWindow
 
     private void HideWindow()
     {
+        SetWindowVisibility(false, isHiddenToTray: true);
         _ = ShowWindow(_windowHandle, SwHide);
-        SetWindowVisibility(false);
     }
 
-    private void SetWindowVisibility(bool isVisible)
+    private void SetWindowVisibility(bool isVisible, bool isHiddenToTray = false)
     {
+        if (_isWindowVisible != isVisible || _isHiddenToTray != isHiddenToTray)
+            _connectionHistoryService.SetWindowState(isVisible, isHiddenToTray);
+        _isHiddenToTray = isHiddenToTray;
         if (_isWindowVisible == isVisible)
             return;
 
         _isWindowVisible = isVisible;
-        _connectionHistoryService.SetWindowVisible(isVisible);
         if (isVisible && ShellRoot.IsLoaded)
             _ = ShowOnboardingIfNeededAsync();
         if (!isVisible)

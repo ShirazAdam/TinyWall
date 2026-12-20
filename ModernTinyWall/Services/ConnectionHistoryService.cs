@@ -14,6 +14,7 @@ namespace ModernTinyWall.Services;
 internal sealed class ConnectionHistoryService
 {
     private const int MaximumEntries = 5000;
+    private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(30);
     private static readonly SemaphoreSlim FileLock = new(1, 1);
     private static readonly Lazy<bool> SqliteProvider = new(() =>
     {
@@ -25,7 +26,15 @@ internal sealed class ConnectionHistoryService
     private readonly object _monitorLock = new();
     private CancellationTokenSource? _monitorCancellation;
     private bool _isEnabled;
+    private bool _collectInTray;
     private bool _isWindowVisible;
+    private bool _isInTray;
+    private bool _stopped;
+    private HashSet<string> _excludedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset? _lastSavedSample;
+    private DateTimeOffset? _lastDetectedGap;
+    private string? _coverageWarning;
+    private bool _waitingForSample;
     private bool _schemaInitialized;
     private int _retentionDays = 30;
 
@@ -44,26 +53,100 @@ internal sealed class ConnectionHistoryService
         _historyPath = historyPath;
     }
 
-    public string LastError { get; private set; } = string.Empty;
+    public event Action? CoverageChanged;
 
-    public void Configure(bool enabled, int retentionDays)
+    public void Configure(ModernTinyWallOptions options)
     {
+        var exclusions = NormaliseExclusions(options.ConnectionHistoryExcludedPaths)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         lock (_monitorLock)
         {
-            _isEnabled = enabled;
-            _retentionDays = Math.Clamp(retentionDays, 1, 365);
-            UpdateMonitorLocked();
+            if (_stopped)
+                return;
+            var wasSampling = ShouldSample;
+            var exclusionsChanged = !_excludedPaths.SetEquals(exclusions);
+            _excludedPaths = exclusions;
+            _isEnabled = options.CollectConnectionHistory;
+            _collectInTray = options.CollectConnectionHistoryInTray;
+            Volatile.Write(ref _retentionDays, options.ConnectionHistoryRetentionDays switch
+            {
+                <= 7 => 7,
+                <= 30 => 30,
+                _ => 90
+            });
+            UpdateMonitorLocked(wasSampling, exclusionsChanged);
         }
+        CoverageChanged?.Invoke();
     }
 
-    public void SetWindowVisible(bool isVisible)
+    public void SetWindowState(bool isVisible, bool isInTray = false)
     {
         lock (_monitorLock)
         {
+            var wasSampling = ShouldSample;
             _isWindowVisible = isVisible;
-            UpdateMonitorLocked();
+            _isInTray = isInTray;
+            UpdateMonitorLocked(wasSampling);
+        }
+        CoverageChanged?.Invoke();
+    }
+
+    public void Stop()
+    {
+        lock (_monitorLock)
+        {
+            var wasSampling = ShouldSample;
+            _stopped = true;
+            UpdateMonitorLocked(wasSampling);
+        }
+        CoverageChanged?.Invoke();
+    }
+
+    public string GetCoverageText()
+    {
+        lock (_monitorLock)
+        {
+            var state = !_isEnabled || _stopped ? "Tracking inactive"
+                : !ShouldSample ? "Tracking paused while the window is not visible"
+                : _waitingForSample ? "Tracking active; waiting for a sample"
+                : _isInTray ? "Tracking active in the tray" : "Tracking active";
+            if (_coverageWarning is not null)
+                state += $". {_coverageWarning}";
+            if (_lastSavedSample is { } saved)
+                state += $". Last saved sample this session: {saved.ToLocalTime():g}";
+            if (_lastDetectedGap is { } gap)
+                state += $". Most recent detected gap this session: {gap.ToLocalTime():g}";
+            return state + ".";
         }
     }
+
+    internal static string? NormaliseExecutablePath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        var path = value.Trim().Replace('/', '\\');
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            path = @"\\" + path[8..];
+        else if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            path = path[4..];
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return null;
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            var fileName = Path.GetFileName(fullPath);
+            return fullPath.Length > Path.GetPathRoot(fullPath)?.Length &&
+                fileName.Length > 0 && fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 ? fullPath : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    internal static string[] NormaliseExclusions(IEnumerable<string>? paths) => paths is null ? [] :
+        paths.Select(NormaliseExecutablePath).OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
 
     public async Task<IReadOnlyList<ConnectionHistoryEntry>> GetEntriesAsync(string searchText = "")
     {
@@ -111,10 +194,7 @@ internal sealed class ConnectionHistoryService
         try
         {
             if (!File.Exists(_historyPath))
-            {
-                LastError = string.Empty;
                 return;
-            }
             await using var connection = await OpenConnectionAsync().ConfigureAwait(false);
             await using var secureDelete = connection.CreateCommand();
             secureDelete.CommandText = "PRAGMA secure_delete=ON;";
@@ -122,7 +202,6 @@ internal sealed class ConnectionHistoryService
             await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM history; VACUUM;";
             await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-            LastError = string.Empty;
         }
         finally
         {
@@ -130,21 +209,31 @@ internal sealed class ConnectionHistoryService
         }
     }
 
-    private void UpdateMonitorLocked()
+    private bool ShouldSample => !_stopped && _isEnabled && (_isWindowVisible || (_isInTray && _collectInTray));
+
+    private void UpdateMonitorLocked(bool wasSampling, bool exclusionsChanged = false)
     {
-        if (_isEnabled && _isWindowVisible)
-        {
-            if (_monitorCancellation is null)
-            {
-                _monitorCancellation = new CancellationTokenSource();
-                _ = MonitorAsync(_monitorCancellation);
-            }
-        }
-        else
-        {
+        if (!ShouldSample || exclusionsChanged)
             _monitorCancellation?.Cancel();
-            _monitorCancellation = null;
+
+        if (wasSampling && !ShouldSample)
+            _lastDetectedGap = DateTimeOffset.UtcNow;
+        if (ShouldSample && (!wasSampling || exclusionsChanged))
+        {
+            _waitingForSample = true;
+            _coverageWarning = null;
         }
+        StartMonitorLocked();
+    }
+
+    private void StartMonitorLocked()
+    {
+        if (!ShouldSample || _monitorCancellation is not null)
+            return;
+
+        var source = new CancellationTokenSource();
+        _monitorCancellation = source;
+        _ = Task.Run(() => MonitorAsync(source));
     }
 
     private async Task MonitorAsync(CancellationTokenSource source)
@@ -156,10 +245,10 @@ internal sealed class ConnectionHistoryService
             {
                 try
                 {
-                    var rows = await _connectionsService.GetConnectionsAsync(
-                        new ConnectionQuery(true, true, true, string.Empty), cancellationToken).ConfigureAwait(false);
-                    await RecordSnapshotAsync(rows, cancellationToken).ConfigureAwait(false);
-                    LastError = string.Empty;
+                    var snapshot = await _connectionsService.GetHistorySnapshotAsync(cancellationToken).ConfigureAwait(false);
+                    await RecordSnapshotAsync(snapshot.Rows, cancellationToken).ConfigureAwait(false);
+                    ReportSample(cancellationToken, saved: true, snapshot.BlockedLogAvailable
+                        ? null : "Partial coverage: the TinyWall service's blocked connection log was unavailable");
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -167,11 +256,11 @@ internal sealed class ConnectionHistoryService
                 }
                 catch (Exception ex)
                 {
-                    LastError = $"Connection history could not be updated: {ex.Message}";
-                    Debug.WriteLine(LastError);
+                    Debug.WriteLine($"Connection history could not be updated: {ex}");
+                    ReportSample(cancellationToken, saved: false, "A connection history sample could not be saved");
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(SampleInterval, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -179,8 +268,32 @@ internal sealed class ConnectionHistoryService
         }
         finally
         {
-            source.Dispose();
+            lock (_monitorLock)
+            {
+                source.Dispose();
+                _monitorCancellation = null;
+                StartMonitorLocked();
+            }
         }
+    }
+
+    private void ReportSample(CancellationToken cancellationToken, bool saved, string? warning)
+    {
+        lock (_monitorLock)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            var now = DateTimeOffset.UtcNow;
+            if (!_waitingForSample && _lastSavedSample is { } previous && now - previous > SampleInterval * 2)
+                _lastDetectedGap = now;
+            _waitingForSample = false;
+            _coverageWarning = warning;
+            if (saved)
+                _lastSavedSample = now;
+            if (warning is not null)
+                _lastDetectedGap = now;
+        }
+        CoverageChanged?.Invoke();
     }
 
     internal async Task RecordSnapshotAsync(IReadOnlyList<ConnectionRow> rows, CancellationToken cancellationToken = default)
@@ -188,6 +301,12 @@ internal sealed class ConnectionHistoryService
         await FileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            HashSet<string> excludedPaths;
+            lock (_monitorLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                excludedPaths = _excludedPaths;
+            }
             await using var connection = await OpenConnectionAsync().ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
             await using var upsert = connection.CreateCommand();
@@ -214,6 +333,9 @@ internal sealed class ConnectionHistoryService
             foreach (var row in rows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (excludedPaths.Count > 0 &&
+                    (NormaliseExecutablePath(row.ExecutablePath) is not { } path || excludedPaths.Contains(path)))
+                    continue;
                 var values = new object?[]
                 {
                     ConnectionHistoryEntry.CreateKey(row), row.Application, row.Protocol,
@@ -237,7 +359,11 @@ internal sealed class ConnectionHistoryService
                 DateTimeOffset.UtcNow.AddDays(-Volatile.Read(ref _retentionDays)).ToString("O", CultureInfo.InvariantCulture));
             prune.Parameters.AddWithValue("$maximum", MaximumEntries);
             await prune.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            lock (_monitorLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                transaction.Commit();
+            }
         }
         finally
         {
