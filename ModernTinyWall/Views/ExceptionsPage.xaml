@@ -58,6 +58,14 @@
                 <ComboBoxItem Content="Last 7 days" />
                 <ComboBoxItem Content="Last 30 days" />
             </ComboBox>
+            <ComboBox x:Name="TargetFilter" Header="Target file" SelectedIndex="0"
+                      SelectionChanged="Filters_SelectionChanged" MinWidth="160"
+                      ToolTipService.ToolTip="Filter executable and service rules by whether their target file was found">
+                <ComboBoxItem Content="Any status" />
+                <ComboBoxItem Content="Not found" />
+                <ComboBoxItem Content="Cannot verify" />
+                <ComboBoxItem Content="Found" />
+            </ComboBox>
             <TextBox Header="Filter tags" PlaceholderText="Tag" Width="140" TextChanged="TagFilter_TextChanged" />
         </StackPanel>
 
@@ -119,6 +127,8 @@
             <Button Content="Add" Command="{x:Bind AddCommand}" />
             <Button Content="Modify" Command="{x:Bind ModifyCommand}" />
             <Button Content="Edit tags" Click="EditTags_Click" />
+            <Button Content="Missing targets" Click="ReviewTargets_Click"
+                    ToolTipService.ToolTip="Review rules whose application file was not found or could not be verified" />
             <Button Content="Rule history" Click="RuleHistory_Click" />
             <Button Content="Back up selected" Click="BackUpRules_Click"
                     ToolTipService.ToolTip="Save the selected rules to a Modern TinyWall rule backup" />
