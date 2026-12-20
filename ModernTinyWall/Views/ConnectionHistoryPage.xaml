@@ -17,13 +17,15 @@
 
         <StackPanel Spacing="4">
             <TextBlock Text="Activity history" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock Text="Sampled connection records observed while Modern TinyWall is visible. First and last seen do not imply continuous activity."
+            <TextBlock Text="Sampled observations, not a complete connection or firewall log. First and last seen do not imply continuous activity."
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
 
-        <InfoBar Grid.Row="1" IsOpen="True" Severity="Informational"
-                 Title="Stored on this PC"
-                 Message="History can include application names or executable paths, IP addresses and ports. Collection is opt-in in Options, pauses while the window is hidden, and is automatically pruned using your retention setting." />
+        <StackPanel Grid.Row="1" Spacing="6">
+            <InfoBar IsOpen="True" Severity="Informational" Title="Stored on this PC"
+                     Message="Collection and tray sampling are opt-in. History may miss activity between samples, while paused or closed, or when Windows or the TinyWall service cannot provide data." />
+            <TextBlock x:Name="HistoryCoverage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
 
         <Grid Grid.Row="2" ColumnSpacing="10">
             <Grid.ColumnDefinitions>

@@ -6,6 +6,7 @@ using ModernTinyWall.TinyWall;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 using System.Threading;
 using System.Threading.Tasks;
@@ -158,11 +159,144 @@ public sealed class PremiumExperienceTests
             command.Parameters.AddWithValue("$lastSeen", DateTimeOffset.UtcNow.AddDays(-10).ToString("O"));
             await command.ExecuteNonQueryAsync();
         }
-        service.Configure(enabled: false, retentionDays: 7);
+        service.Configure(new ModernTinyWallOptions { ConnectionHistoryRetentionDays = 7 });
 
         await service.RecordSnapshotAsync([]);
 
         Assert.IsEmpty(await service.GetEntriesAsync());
+    }
+
+    [TestMethod]
+    public async Task HistoryExclusionsMatchNormalisedPathsWithoutRewritingPastObservations()
+    {
+        using var directory = new TemporaryDirectory();
+        var service = new ConnectionHistoryService(new FakeConnectionsService(), directory.FilePath);
+        var excluded = CreateConnectionRow("Example.exe", "203.0.113.8");
+        await service.RecordSnapshotAsync([excluded]);
+        var original = (await service.GetEntriesAsync()).Single();
+        service.Configure(new ModernTinyWallOptions { ConnectionHistoryExcludedPaths = [@"\\?\c:\Apps\..\EXAMPLE.exe"] });
+
+        await service.RecordSnapshotAsync([
+            excluded,
+            excluded with { RemoteAddress = "203.0.113.9", State = "Blocked" },
+            excluded with { ExecutablePath = "", RemoteAddress = "203.0.113.10" },
+            excluded with { ExecutablePath = @"C:\Other\Example.exe", RemoteAddress = "203.0.113.11" }
+        ]);
+
+        var entries = await service.GetEntriesAsync();
+        Assert.HasCount(2, entries);
+        Assert.AreEqual(original, entries.Single(entry => entry.RemoteAddress == "203.0.113.8"));
+        Assert.IsTrue(entries.Any(entry => entry.RemoteAddress == "203.0.113.11"));
+    }
+
+    [TestMethod]
+    public async Task ConnectionHistoryCapsStoredRecordsAcrossSamples()
+    {
+        using var directory = new TemporaryDirectory();
+        var service = new ConnectionHistoryService(new FakeConnectionsService(), directory.FilePath);
+        var rows = Enumerable.Range(1, 5000)
+            .Select(port => CreateConnectionRow("Example.exe", "203.0.113.8") with { LocalPort = port.ToString() })
+            .ToArray();
+        await service.RecordSnapshotAsync(rows);
+        await service.RecordSnapshotAsync([CreateConnectionRow("New.exe", "203.0.113.9")]);
+
+        var entries = await service.GetEntriesAsync();
+        Assert.HasCount(5000, entries);
+        Assert.AreEqual("New.exe", entries[0].Application);
+    }
+
+    [TestMethod]
+    public async Task TraySamplingRequiresBothOptInsAndDoesNotRunWhenMinimisedToTaskbar()
+    {
+        using var directory = new TemporaryDirectory();
+        var connections = new ControlledConnectionsService();
+        var service = new ConnectionHistoryService(connections, directory.FilePath);
+        try
+        {
+            service.SetWindowState(isVisible: false, isInTray: true);
+            service.Configure(new ModernTinyWallOptions { CollectConnectionHistoryInTray = true });
+            StringAssert.StartsWith(service.GetCoverageText(), "Tracking inactive");
+
+            var foregroundOnly = new ModernTinyWallOptions { CollectConnectionHistory = true };
+            service.Configure(foregroundOnly);
+            StringAssert.StartsWith(service.GetCoverageText(), "Tracking paused");
+            Assert.AreEqual(0, connections.Calls);
+
+            service.SetWindowState(isVisible: true);
+            var foreground = await connections.NextSampleAsync();
+            service.SetWindowState(isVisible: false);
+            Assert.IsTrue(foreground.Token.IsCancellationRequested);
+            service.Configure(foregroundOnly with { CollectConnectionHistoryInTray = true });
+            StringAssert.StartsWith(service.GetCoverageText(), "Tracking paused");
+            service.SetWindowState(isVisible: false, isInTray: true);
+            Assert.AreEqual(1, connections.Calls, "An old sample must finish before its replacement starts.");
+            foreground.Result.SetResult(new([CreateConnectionRow("Cancelled.exe", "203.0.113.8")], true));
+
+            var tray = await connections.NextSampleAsync();
+            var partial = WatchCoverageAsync(service, "Partial coverage");
+            tray.Result.SetResult(new([CreateConnectionRow("Tray.exe", "203.0.113.9")], false));
+            await partial;
+            StringAssert.StartsWith(service.GetCoverageText(), "Tracking active in the tray");
+            StringAssert.Contains(service.GetCoverageText(), "Most recent detected gap");
+            Assert.AreEqual("Tray.exe", (await service.GetEntriesAsync()).Single().Application);
+
+            service.Stop();
+            Assert.IsTrue(tray.Token.IsCancellationRequested);
+            service.Configure(foregroundOnly with { CollectConnectionHistoryInTray = true });
+            service.SetWindowState(isVisible: true);
+            StringAssert.StartsWith(service.GetCoverageText(), "Tracking inactive");
+            Assert.AreEqual(2, connections.Calls);
+        }
+        finally
+        {
+            service.Stop();
+            connections.ReleasePendingSamples();
+        }
+    }
+
+    [TestMethod]
+    public async Task ValidEmptyBlockedLogIsNotReportedAsAnOutage()
+    {
+        using var directory = new TemporaryDirectory();
+        var connections = new ControlledConnectionsService();
+        var service = new ConnectionHistoryService(connections, directory.FilePath);
+        try
+        {
+            service.Configure(new ModernTinyWallOptions { CollectConnectionHistory = true });
+            service.SetWindowState(isVisible: true);
+            var sample = await connections.NextSampleAsync();
+            var saved = WatchCoverageAsync(service, "Last saved sample");
+            sample.Result.SetResult(new([], true));
+            await saved;
+            Assert.DoesNotContain("Partial coverage", service.GetCoverageText());
+            Assert.DoesNotContain("detected gap", service.GetCoverageText());
+        }
+        finally
+        {
+            service.Stop();
+            connections.ReleasePendingSamples();
+        }
+    }
+
+    private static async Task WatchCoverageAsync(ConnectionHistoryService service, string text)
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check()
+        {
+            if (service.GetCoverageText().Contains(text, StringComparison.Ordinal))
+                changed.TrySetResult();
+        }
+
+        service.CoverageChanged += Check;
+        try
+        {
+            Check();
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            service.CoverageChanged -= Check;
+        }
     }
 
     private static ConnectionRow CreateConnectionRow(string application, string remoteAddress) =>
@@ -173,7 +307,43 @@ public sealed class PremiumExperienceTests
     {
         public Task<IReadOnlyList<ConnectionRow>> GetConnectionsAsync(ConnectionQuery query, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ConnectionRow>>([]);
+
+        public Task<ConnectionHistorySnapshot> GetHistorySnapshotAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new ConnectionHistorySnapshot([], true));
     }
+
+    private sealed class ControlledConnectionsService : IConnectionsService
+    {
+        private readonly System.Threading.Channels.Channel<PendingSample> _samples =
+            System.Threading.Channels.Channel.CreateUnbounded<PendingSample>();
+        private readonly System.Collections.Concurrent.ConcurrentBag<PendingSample> _pending = [];
+
+        public int Calls => _pending.Count;
+
+        public Task<IReadOnlyList<ConnectionRow>> GetConnectionsAsync(ConnectionQuery query, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The collector must request coverage with its snapshot.");
+
+        public Task<ConnectionHistorySnapshot> GetHistorySnapshotAsync(CancellationToken cancellationToken)
+        {
+            var sample = new PendingSample(cancellationToken, new(TaskCreationOptions.RunContinuationsAsynchronously));
+            _pending.Add(sample);
+            if (!_samples.Writer.TryWrite(sample))
+                sample.Result.TrySetCanceled();
+            return sample.Result.Task;
+        }
+
+        public async Task<PendingSample> NextSampleAsync() =>
+            await _samples.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        public void ReleasePendingSamples()
+        {
+            _samples.Writer.TryComplete();
+            foreach (var sample in _pending)
+                sample.Result.TrySetCanceled();
+        }
+    }
+
+    private sealed record PendingSample(CancellationToken Token, TaskCompletionSource<ConnectionHistorySnapshot> Result);
 
     private sealed class TemporaryDirectory : IDisposable
     {

@@ -36,17 +36,38 @@
 
             <StackPanel Spacing="8">
                 <TextBlock Text="Connection history" Style="{StaticResource SectionTitleStyle}" />
-                <TextBlock Text="Optional local history can include application names or executable paths, IP addresses and ports. Collection pauses while the window is hidden."
+                <TextBlock Text="Optional local history can include application names or executable paths, IP addresses and ports. It stops when Modern TinyWall exits."
                            TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />
                 <ToggleSwitch x:Name="CollectHistorySwitch" Header="Collect connection history"
                               OffContent="Off" OnContent="Stored on this PC" Toggled="OptionsSwitch_Toggled" />
+                <ToggleSwitch x:Name="CollectHistoryInTraySwitch" Header="Keep collecting in the notification area"
+                              OffContent="Visible window only" OnContent="Also sample when hidden to the tray"
+                              IsEnabled="False" Toggled="OptionsSwitch_Toggled" />
                 <ComboBox x:Name="HistoryRetentionBox" Header="Keep history for"
                           SelectionChanged="HistoryRetention_SelectionChanged" MinWidth="200">
                     <ComboBoxItem Content="7 days" Tag="7" />
                     <ComboBoxItem Content="30 days" Tag="30" />
                     <ComboBoxItem Content="90 days" Tag="90" />
                 </ComboBox>
+                <TextBlock Text="Excluded applications" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock Text="Exclusions match the exact full executable path, ignoring case. With exclusions set, observations without a known executable path are also skipped. Existing records are not removed."
+                           TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ExcludedPathBox" PlaceholderText="Full executable path"
+                             AutomationProperties.Name="Executable path to exclude" />
+                    <Button Grid.Column="1" Content="Browse" Click="BrowseHistoryExclusion_Click" />
+                    <Button Grid.Column="2" Content="Add exclusion" Click="AddHistoryExclusion_Click" />
+                </Grid>
+                <ListView x:Name="HistoryExclusionList" MaxHeight="180"
+                          AutomationProperties.Name="Excluded executable paths" />
+                <Button Content="Remove selected exclusion" Click="RemoveHistoryExclusion_Click" HorizontalAlignment="Left" />
                 <Button Content="Clear connection history" Click="ClearHistory_Click" HorizontalAlignment="Left" />
+                <InfoBar x:Name="OptionsStatus" IsOpen="False" Severity="Informational" />
             </StackPanel>
 
             <StackPanel Spacing="8">
@@ -63,8 +84,6 @@
                 Severity="Informational"
                 Title="Tray behaviour"
                 Message="The tray icon remains available while Modern TinyWall is hidden. Use the tray menu or the terminate button below to fully exit." />
-
-            <InfoBar x:Name="OptionsStatus" IsOpen="False" Severity="Informational" />
 
             <Button Content="Terminate application" Click="TerminateButton_Click" HorizontalAlignment="Left" />
         </StackPanel>

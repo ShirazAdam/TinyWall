@@ -8,6 +8,7 @@ internal static partial class FilePickerService
     private const int MaxPath = 260;
     private const string SettingsFileFilter = "TinyWall settings (*.tws)\0*.tws\0All files (*.*)\0*.*\0";
     private const string CsvFileFilter = "CSV files (*.csv)\0*.csv\0All files (*.*)\0*.*\0";
+    private const string ExecutableFileFilter = "Executables (*.exe;*.com)\0*.exe;*.com\0All files (*.*)\0*.*\0";
     private const string RuleBackupFileFilter = "Modern TinyWall rule backups (*.twrules)\0*.twrules\0All files (*.*)\0*.*\0";
     private const string SettingsExtension = "tws";
     private const string RuleBackupExtension = "twrules";
@@ -26,6 +27,9 @@ internal static partial class FilePickerService
     {
         return PickOpenFile(owner, title, RuleBackupFileFilter);
     }
+
+    public static string? PickExecutable(IntPtr owner, string title) =>
+        PickOpenFile(owner, title, ExecutableFileFilter);
 
     public static string? PickSaveRuleBackupFile(IntPtr owner, string title, string defaultFileName)
     {
