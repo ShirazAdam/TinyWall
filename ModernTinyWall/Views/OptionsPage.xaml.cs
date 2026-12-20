@@ -35,6 +35,7 @@ public sealed partial class OptionsPage : Page
             _savedHistoryOptions = options;
             ShowHistorySettings(options);
             ShowHistoryExclusions(options);
+            ShowFirstObservedSnooze();
         }
         catch (Exception ex)
         {
@@ -73,6 +74,8 @@ public sealed partial class OptionsPage : Page
         var collectConnectionHistory = CollectHistorySwitch.IsOn;
         var collectInTray = CollectHistoryInTraySwitch.IsOn;
         CollectHistoryInTraySwitch.IsEnabled = collectConnectionHistory;
+        var notifyFirstObserved = NotifyFirstObservedSwitch.IsOn;
+        NotifyFirstObservedSwitch.IsEnabled = collectConnectionHistory;
         var retentionDays = (HistoryRetentionBox.SelectedItem as ComboBoxItem)?.Tag is string days
             && int.TryParse(days, out var parsedDays) ? parsedDays : 30;
         try
@@ -86,7 +89,8 @@ public sealed partial class OptionsPage : Page
                 ShowBlockedTrafficCard = showBlockedTrafficCard,
                 CollectConnectionHistory = collectConnectionHistory,
                 CollectConnectionHistoryInTray = collectInTray,
-                ConnectionHistoryRetentionDays = retentionDays
+                ConnectionHistoryRetentionDays = retentionDays,
+                NotifyFirstObservedActivity = notifyFirstObserved
             });
             OptionsStatus.IsOpen = false;
         }
@@ -110,8 +114,44 @@ public sealed partial class OptionsPage : Page
         await _optionsService.UpdateAsync(update);
         var options = await _optionsService.LoadAsync();
         App.Services.GetRequiredService<ConnectionHistoryService>().Configure(options);
+        App.Services.GetRequiredService<FirstObservedNotificationQueue>().Configure(options, DateTimeOffset.Now);
         _savedHistoryOptions = options;
+        ShowFirstObservedSnooze();
         return options;
+    }
+
+    private void ShowFirstObservedSnooze()
+    {
+        var until = App.Services.GetRequiredService<FirstObservedNotificationQueue>().GetSnoozedUntil(DateTimeOffset.Now);
+        FirstObservedSnoozeStatus.Text = until is { } snoozed
+            ? $"First observed notifications are snoozed until {snoozed.ToLocalTime():g}. Applications observed meanwhile are listed in Activity history but not announced later."
+            : string.Empty;
+        ResumeFirstObservedButton.IsEnabled = until is not null;
+    }
+
+    private async void SnoozeFirstObserved_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(DateTimeOffset.Now.AddHours(1));
+
+    private async void SnoozeFirstObservedLong_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(DateTimeOffset.Now.AddHours(8));
+
+    private async void ResumeFirstObserved_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(null);
+
+    private async Task SetFirstObservedSnoozeAsync(DateTimeOffset? until)
+    {
+        try
+        {
+            await SaveOptionsAndConfigureHistoryAsync(options => options with { FirstObservedNotificationsSnoozedUntil = until });
+            OptionsStatus.IsOpen = false;
+        }
+        catch (Exception ex)
+        {
+            OptionsStatus.IsOpen = true;
+            OptionsStatus.Severity = InfoBarSeverity.Error;
+            OptionsStatus.Title = "Could not change notification snooze";
+            OptionsStatus.Message = ex.Message;
+        }
     }
 
     private void ShowHistorySettings(ModernTinyWallOptions options)
@@ -119,6 +159,8 @@ public sealed partial class OptionsPage : Page
         CollectHistorySwitch.IsOn = options.CollectConnectionHistory;
         CollectHistoryInTraySwitch.IsOn = options.CollectConnectionHistoryInTray;
         CollectHistoryInTraySwitch.IsEnabled = options.CollectConnectionHistory;
+        NotifyFirstObservedSwitch.IsOn = options.NotifyFirstObservedActivity;
+        NotifyFirstObservedSwitch.IsEnabled = options.CollectConnectionHistory;
         HistoryRetentionBox.SelectedIndex = options.ConnectionHistoryRetentionDays switch
         {
             <= 7 => 0,

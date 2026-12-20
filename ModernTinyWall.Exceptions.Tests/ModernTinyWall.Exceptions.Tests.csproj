@@ -48,6 +48,7 @@
     <Compile Include="..\ModernTinyWall\Models\TablePreferences.cs" Link="TablePreferences.cs" />
     <Compile Include="..\ModernTinyWall\Services\IConnectionsService.cs" Link="IConnectionsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\ConnectionHistoryService.cs" Link="ConnectionHistoryService.cs" />
+    <Compile Include="..\ModernTinyWall\Services\FirstObservedActivityNotifications.cs" Link="FirstObservedActivityNotifications.cs" />
     <Compile Include="..\ModernTinyWall\Services\ISettingsService.cs" Link="ISettingsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\SettingsService.cs" Link="SettingsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\IMaintenanceService.cs" Link="IMaintenanceService.cs" />

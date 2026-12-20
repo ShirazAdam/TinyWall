@@ -16,6 +16,8 @@ public sealed partial class ConnectionHistoryPage : Page
 {
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly ConnectionHistoryService _historyService = App.Services.GetRequiredService<ConnectionHistoryService>();
+    private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
+    private bool _isShowingFirstObserved;
     internal ConnectionHistoryPageViewModel ViewModel { get; } =
         new(App.Services.GetRequiredService<ConnectionHistoryService>());
 
@@ -44,14 +46,120 @@ public sealed partial class ConnectionHistoryPage : Page
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
         _historyService.CoverageChanged += HistoryCoverageChanged;
+        _firstObservedQueue.Changed += FirstObservedChanged;
+        _firstObservedQueue.ReviewRequested += FirstObservedReviewRequested;
         UpdateHistoryCoverage();
+        UpdateFirstObservedButton();
+        if (_firstObservedQueue.TryConsumeReviewRequest())
+            _ = ShowFirstObservedReviewAsync();
         await ViewModel.RefreshAsync();
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
         _historyService.CoverageChanged -= HistoryCoverageChanged;
+        _firstObservedQueue.Changed -= FirstObservedChanged;
+        _firstObservedQueue.ReviewRequested -= FirstObservedReviewRequested;
         _searchTimer.Stop();
+    }
+
+    private void FirstObservedChanged() => DispatcherQueue.TryEnqueue(UpdateFirstObservedButton);
+
+    private void FirstObservedReviewRequested() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (IsLoaded && _firstObservedQueue.TryConsumeReviewRequest())
+            _ = ShowFirstObservedReviewAsync();
+    });
+
+    private void UpdateFirstObservedButton()
+    {
+        var count = _firstObservedQueue.GetReviewItems().Count;
+        FirstObservedButton.Content = count == 0 ? "First observed" : $"First observed ({count:N0})";
+    }
+
+    private void FirstObserved_Click(object sender, RoutedEventArgs e) => _ = ShowFirstObservedReviewAsync();
+
+    private async Task ShowFirstObservedReviewAsync()
+    {
+        if (_isShowingFirstObserved)
+            return;
+        _isShowingFirstObserved = true;
+        try
+        {
+            var items = _firstObservedQueue.GetReviewItems();
+            var list = new ListView
+            {
+                MaxHeight = 280,
+                SelectionMode = ListViewSelectionMode.Single,
+                ItemsSource = items.Select(FormatFirstObserved).ToArray()
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, "Applications first observed in activity history");
+            var panel = new StackPanel { Spacing = 10 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "These applications had no earlier record in this PC's retained activity history when they were sampled. " +
+                       "That means first observed since tracking started, within the retention period. It does not mean the application is new " +
+                       "to this PC, and it is not a sign of risk by itself. Activity between samples, while tracking was paused or Modern TinyWall " +
+                       "was closed, or before history was cleared or pruned is unknown. Only observations with a full executable path are compared; " +
+                       "blocked attempts and applications identified only by name are not reported. Firewall rules and decisions are unchanged. " +
+                       "This list is held in memory and is cleared when Modern TinyWall exits or history is cleared.",
+                TextWrapping = TextWrapping.Wrap
+            });
+            if (items.Count == 0)
+                panel.Children.Add(new TextBlock { Text = "Nothing has been first observed during this run.", TextWrapping = TextWrapping.Wrap });
+            else
+                panel.Children.Add(list);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "First observed network activity",
+                Content = new ScrollViewer { Content = panel, MaxHeight = 520 },
+                PrimaryButtonText = items.Count == 0 ? string.Empty : "Show selected in history",
+                SecondaryButtonText = "Snooze notifications for 1 hour",
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Close
+            };
+            var result = await ShowDialogAsync(dialog);
+            if (result == ContentDialogResult.Primary && list.SelectedIndex is >= 0 and var index && index < items.Count)
+                await ViewModel.ShowApplicationAsync(items[index].ExecutablePath);
+            else if (result == ContentDialogResult.Secondary)
+                await SnoozeFirstObservedAsync(TimeSpan.FromHours(1));
+        }
+        catch (Exception ex)
+        {
+            ViewModel.SetStatus($"Could not show first observed activity: {ex.Message}");
+        }
+        finally
+        {
+            _isShowingFirstObserved = false;
+        }
+    }
+
+    private static string FormatFirstObserved(FirstObservedActivity activity)
+    {
+        var text = $"{activity.FileName}\n{activity.ExecutablePath}\nFirst observed {activity.ObservedAt.ToLocalTime():g}: " +
+            $"{activity.Protocol} {activity.State}" +
+            (string.IsNullOrWhiteSpace(activity.Direction) ? string.Empty : $" ({activity.Direction})") +
+            $", remote {activity.RemoteEndpoint}";
+        if (activity.CoverageGapPossible)
+            text += "\nObserved after tracking started or resumed, or after a detected gap, so earlier activity may have been missed.";
+        return text;
+    }
+
+    private async Task SnoozeFirstObservedAsync(TimeSpan duration)
+    {
+        try
+        {
+            var optionsService = new OptionsService();
+            var until = DateTimeOffset.Now + duration;
+            await optionsService.UpdateAsync(options => options with { FirstObservedNotificationsSnoozedUntil = until });
+            _firstObservedQueue.Configure(await optionsService.LoadAsync(), DateTimeOffset.Now);
+            ViewModel.SetStatus($"First observed notifications snoozed until {until:t}.");
+        }
+        catch (Exception ex)
+        {
+            ViewModel.SetStatus($"Could not snooze notifications: {ex.Message}");
+        }
     }
 
     private void HistoryCoverageChanged() => DispatcherQueue.TryEnqueue(UpdateHistoryCoverage);
