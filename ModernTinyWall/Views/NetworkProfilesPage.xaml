@@ -1,0 +1,90 @@
+<Page
+    x:Class="ModernTinyWall.Views.NetworkProfilesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:ModernTinyWall.Models">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="32" Spacing="20">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Network profiles" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="See which networks Windows reports, how Windows categorises them, and what TinyWall is applying. This view only reads information." />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Refresh" Click="Refresh_Click" />
+                <ProgressRing x:Name="BusyRing" Width="18" Height="18" IsActive="False" />
+                <TextBlock x:Name="UpdatedText" VerticalAlignment="Center" Foreground="{ThemeResource ModernMutedBrush}"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Windows networks" Style="{StaticResource SectionTitleStyle}" />
+                <InfoBar x:Name="ContextBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Current network"
+                         AutomationProperties.LiveSetting="Polite" />
+                <ItemsControl x:Name="NetworksList" AutomationProperties.Name="Connected networks">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:NetworkRow">
+                            <Border Padding="12" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource ModernBorderBrush}"
+                                    Background="{ThemeResource ModernSurfaceBrush}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontWeight="SemiBold" IsTextSelectionEnabled="True" />
+                                    <TextBlock Text="{x:Bind Details, Mode=OneTime}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource ModernMutedBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="VPN detection is a best guess from the adapter type and name. Windows network categories are set in Windows Settings; Modern TinyWall never changes them." />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="What TinyWall applies" Style="{StaticResource SectionTitleStyle}" />
+                <InfoBar x:Name="PolicyBar" IsOpen="False" IsClosable="False" Severity="Warning" Title="TinyWall settings unavailable" />
+                <ItemsControl x:Name="CoverageList">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Stored TinyWall profiles" Style="{StaticResource SectionTitleStyle}" />
+                <ItemsControl x:Name="ProfilesList" AutomationProperties.Name="Stored TinyWall profiles">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TinyWallProfileSummary">
+                            <Border Padding="12" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource ModernBorderBrush}"
+                                    Background="{ThemeResource ModernSurfaceBrush}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind Label, Mode=OneTime}" FontWeight="SemiBold" IsTextSelectionEnabled="True" />
+                                    <TextBlock Text="{x:Bind Details, Mode=OneTime}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource ModernMutedBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
