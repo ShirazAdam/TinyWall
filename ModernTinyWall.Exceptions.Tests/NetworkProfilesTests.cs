@@ -125,7 +125,7 @@ public sealed class NetworkProfilesTests
     [TestMethod]
     public async Task OverviewReportsAnUnavailableServiceWithoutHidingTheNetworks()
     {
-        var service = new NetworkProfilesService(new FakeSettingsClient { Unavailable = true },
+        var service = Service(new FakeSettingsClient { Unavailable = true },
             () => Snapshot(Network("Home", WindowsNetworkCategory.Private, Wifi)));
 
         var overview = await service.GetOverviewAsync();
@@ -138,7 +138,7 @@ public sealed class NetworkProfilesTests
     [TestMethod]
     public async Task OverviewTreatsANetworkReaderFailureAsUnavailable()
     {
-        var service = new NetworkProfilesService(new FakeSettingsClient(), () => throw new InvalidOperationException("boom"));
+        var service = Service(new FakeSettingsClient(), () => throw new InvalidOperationException("boom"));
 
         var overview = await service.GetOverviewAsync();
 
@@ -147,6 +147,10 @@ public sealed class NetworkProfilesTests
     }
 
     #endregion
+
+    internal static NetworkProfilesService Service(IServiceSettingsClient client, Func<WindowsNetworkSnapshot> networks, string? historyPath = null) =>
+        new(client, networks, new ProfileChangeHistory(historyPath ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tw-profile-tests", Guid.NewGuid().ToString("N"), "history.json")),
+            () => DateTime.Now, () => DateTime.Now.AddHours(-1));
 
     internal sealed class FakeSettingsClient : IServiceSettingsClient
     {

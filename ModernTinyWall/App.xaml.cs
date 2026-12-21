@@ -40,6 +40,8 @@ public partial class App : Application
             sp.GetRequiredService<ConnectionHistoryService>(),
             sp.GetRequiredService<ITinyWallExceptionStore>(),
             new OptionsService()));
+        services.AddSingleton<NetworkProfilesService>();
+        services.AddSingleton(sp => new NetworkProfileMonitor(sp.GetRequiredService<NetworkProfilesService>(), new OptionsService()));
         services.AddSingleton<FirewallPromptMonitor>();
         services.AddSingleton<FirewallPromptInbox>();
         services.AddSingleton(_ => new SettingsPageViewModel(new SettingsService(), new MaintenanceService(),
