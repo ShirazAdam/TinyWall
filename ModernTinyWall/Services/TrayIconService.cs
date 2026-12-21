@@ -21,6 +21,7 @@ internal sealed partial class TrayIconService : ITrayIconService
         new TrayCommand("connections", "Connections"),
         new TrayCommand("activityHistory", "Activity history"),
         new TrayCommand("firstObservedReview", "Review first observed activity"),
+        new TrayCommand("networkProfiles", "Network profiles"),
         new TrayCommand("processes", "Processes"),
         new TrayCommand("services", "Services"),
         new TrayCommand("packages", "UWP packages"),

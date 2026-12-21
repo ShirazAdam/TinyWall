@@ -40,6 +40,7 @@ public sealed partial class MainWindow
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
     private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
     private readonly DataUsageBudgetMonitor _dataUsageBudgetMonitor = App.Services.GetRequiredService<DataUsageBudgetMonitor>();
+    private readonly NetworkProfileMonitor _networkProfileMonitor = App.Services.GetRequiredService<NetworkProfileMonitor>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
     private readonly FirewallPromptBacklog _firewallPromptBacklog = new();
     private readonly CancellationTokenSource _promptMonitoringCancellation = new();
@@ -98,6 +99,8 @@ public sealed partial class MainWindow
         _connectionHistoryService.HistoryCleared += _firstObservedQueue.Clear;
         _dataUsageBudgetMonitor.BudgetsReached += DataUsageBudgetMonitor_BudgetsReached;
         _dataUsageBudgetMonitor.Start();
+        _networkProfileMonitor.Notified += NetworkProfileMonitor_Notified;
+        _networkProfileMonitor.Start();
         _connectionHistoryService.SetWindowState(_isWindowVisible);
         var paletteAccelerator = new KeyboardAccelerator
         {
@@ -249,6 +252,8 @@ public sealed partial class MainWindow
         _connectionHistoryService.HistoryCleared -= _firstObservedQueue.Clear;
         _dataUsageBudgetMonitor.Stop();
         _dataUsageBudgetMonitor.BudgetsReached -= DataUsageBudgetMonitor_BudgetsReached;
+        _networkProfileMonitor.Stop();
+        _networkProfileMonitor.Notified -= NetworkProfileMonitor_Notified;
         _protectionModeTimer.Stop();
         _protectionModeTimer.Tick -= ProtectionModeTimer_Tick;
         ShellNavigation.ActualThemeChanged -= ShellNavigation_ActualThemeChanged;
@@ -822,6 +827,13 @@ public sealed partial class MainWindow
                 Debug.WriteLine("Could not show the data usage budget notification.");
         });
 
+    private void NetworkProfileMonitor_Notified(NetworkProfileNotification notification) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isTerminating && !_trayIconService.ShowNotification(notification.Title, notification.Message, "networkProfiles"))
+                Debug.WriteLine("Could not show the network profile notification.");
+        });
+
     private void ShowPendingFirstObservedNotification()
     {
         if (_isTerminating || _firstObservedQueue.TryTakeNotification(DateTimeOffset.Now) is not { } notification)
@@ -931,6 +943,9 @@ public sealed partial class MainWindow
                     break;
                 case "dataUsage":
                     ShowPage(typeof(DataUsagePage));
+                    break;
+                case "networkProfiles":
+                    ShowPage(typeof(NetworkProfilesPage));
                     break;
                 case "settings":
                     ShowPage(typeof(SettingsPage));
