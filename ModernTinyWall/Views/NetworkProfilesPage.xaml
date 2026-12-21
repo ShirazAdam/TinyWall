@@ -1,0 +1,183 @@
+<Page
+    x:Class="ModernTinyWall.Views.NetworkProfilesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:ModernTinyWall.Models"
+    xmlns:services="using:ModernTinyWall.Services">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="32" Spacing="20">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Network profiles" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="See which networks Windows reports, how Windows categorises them, and what TinyWall is applying. You can keep separate TinyWall profiles, for example for home, work and public networks, and switch between them after previewing the change." />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Refresh" Click="Refresh_Click" />
+                <ProgressRing x:Name="BusyRing" Width="18" Height="18" IsActive="False" />
+                <TextBlock x:Name="UpdatedText" VerticalAlignment="Center" Foreground="{ThemeResource ModernMutedBrush}"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Windows networks" Style="{StaticResource SectionTitleStyle}" />
+                <InfoBar x:Name="ContextBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Current network"
+                         AutomationProperties.LiveSetting="Polite" />
+                <ItemsControl x:Name="NetworksList" AutomationProperties.Name="Connected networks">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:NetworkRow">
+                            <Border Padding="12" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource ModernBorderBrush}"
+                                    Background="{ThemeResource ModernSurfaceBrush}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontWeight="SemiBold" IsTextSelectionEnabled="True" />
+                                    <TextBlock Text="{x:Bind Details, Mode=OneTime}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource ModernMutedBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="VPN detection is a best guess from the adapter type and name. Windows network categories are set in Windows Settings; Modern TinyWall never changes them." />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="What TinyWall applies" Style="{StaticResource SectionTitleStyle}" />
+                <InfoBar x:Name="PolicyBar" IsOpen="False" IsClosable="False" Severity="Warning" Title="TinyWall settings unavailable" />
+                <ItemsControl x:Name="CoverageList">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Stored TinyWall profiles" Style="{StaticResource SectionTitleStyle}" />
+                <ItemsControl x:Name="ProfilesList" AutomationProperties.Name="Stored TinyWall profiles">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TinyWallProfileSummary">
+                            <Border Padding="12" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource ModernBorderBrush}"
+                                    Background="{ThemeResource ModernSurfaceBrush}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind Label, Mode=OneTime}" FontWeight="SemiBold" IsTextSelectionEnabled="True" />
+                                    <TextBlock Text="{x:Bind Details, Mode=OneTime}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource ModernMutedBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Switch profile" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="Preview exactly what changes before switching. A switch that would allow more traffic is marked and needs a separate acknowledgement. Firewall mode, the hosts file lock and blocklists are not part of a profile." />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="SwitchPicker" Header="Stored profile to switch to" HorizontalAlignment="Stretch"
+                              PlaceholderText="Choose a stored profile" AutomationProperties.Name="Stored profile to switch to"
+                              SelectionChanged="SwitchPicker_SelectionChanged" />
+                    <Button x:Name="PreviewButton" Grid.Column="1" Content="Preview switch" VerticalAlignment="Bottom"
+                            IsEnabled="False" Click="PreviewSwitch_Click" />
+                </Grid>
+                <TextBox x:Name="PreviewBox" Header="Switch preview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="120" MaxHeight="340" AutomationProperties.Name="Switch preview"
+                         AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="SwitchButton" Content="Switch profile..." Style="{StaticResource AccentButtonStyle}"
+                        IsEnabled="False" Click="Switch_Click" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Create or delete a stored profile" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="New profiles are stored, not applied. To add rules to one, switch to it and use Exceptions and Settings as usual; changes apply to whichever profile is active." />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="NewNameBox" Header="New profile name" PlaceholderText="For example, Public" MaxLength="64"
+                             AutomationProperties.Name="New profile name" />
+                    <ComboBox x:Name="StartFromPicker" Grid.Column="1" Header="Start from" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Start the new profile from" SelectedIndex="0">
+                        <x:String>Empty: no rules, local subnet blocked (most restrictive)</x:String>
+                        <x:String>Copy of the active profile's permanent rules and settings</x:String>
+                    </ComboBox>
+                    <Button Grid.Column="2" Content="Create profile..." VerticalAlignment="Bottom" Click="Create_Click" />
+                </Grid>
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="DeletePicker" Header="Stored profile to delete" HorizontalAlignment="Stretch"
+                              PlaceholderText="Choose a stored profile" AutomationProperties.Name="Stored profile to delete" />
+                    <Button Grid.Column="1" Content="Delete profile..." VerticalAlignment="Bottom" Click="Delete_Click" />
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Automatic switching (optional)" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="Off by default. When on, Modern TinyWall checks while it is running and when the network changes. It switches by itself only when exactly one network is connected, no VPN is detected, Windows reports a known category, and the switch would not allow more traffic. Otherwise it keeps the current profile and shows a notification; a switch that would allow more traffic is only suggested for you to review here." />
+                <ToggleSwitch x:Name="AutoSwitchToggle" Header="Switch automatically when the network changes"
+                              OffContent="Off" OnContent="On" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="PublicMapPicker" Header="Public networks use" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Profile for public networks" />
+                    <ComboBox x:Name="PrivateMapPicker" Grid.Column="1" Header="Private networks use" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Profile for private networks" />
+                    <ComboBox x:Name="DomainMapPicker" Grid.Column="2" Header="Domain networks use" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Profile for domain networks" />
+                </Grid>
+                <Button Content="Save automatic switching..." Click="SaveAutoSwitch_Click" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Profile change history" Style="{StaticResource SectionTitleStyle}" />
+                <ListView x:Name="HistoryList" MaxHeight="260" SelectionMode="Single" BorderThickness="1" CornerRadius="8"
+                          BorderBrush="{ThemeResource ModernBorderBrush}" AutomationProperties.Name="Profile change history"
+                          SelectionChanged="HistoryList_SelectionChanged">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="services:ProfileChangeRecord">
+                            <TextBlock Text="{x:Bind Label, Mode=OneTime}" TextWrapping="Wrap" Padding="0,4" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Button x:Name="UndoButton" Content="Review undo of selected change..." IsEnabled="False" Click="Undo_Click" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="Undo restores the complete TinyWall settings from before a change, and is refused if the settings have changed since. Profile changes are recorded here rather than in Rule change history." />
+            </StackPanel>
+
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

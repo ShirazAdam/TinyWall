@@ -20,15 +20,17 @@ internal static class EndpointContext
         var bytes = ip.GetAddressBytes();
         if (ip.AddressFamily == AddressFamily.InterNetwork)
         {
-            if (bytes[0] == 10 || bytes[0] == 172 && bytes[1] is >= 16 and <= 31
-                || bytes[0] == 192 && bytes[1] == 168)
-                return "Private IPv4 address.";
-            if (bytes[0] == 169 && bytes[1] == 254)
-                return "Link-local IPv4 address.";
-            if (bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
-                return "Shared IPv4 address (carrier-grade NAT).";
-            if (bytes[0] is >= 224 and <= 239)
-                return "Multicast IPv4 address.";
+            switch (bytes)
+            {
+                case [10, ..] or [172, >= 16 and <= 31, ..] or [192, 168, ..]:
+                    return "Private IPv4 address.";
+                case [169, 254, ..]:
+                    return "Link-local IPv4 address.";
+                case [100, >= 64 and <= 127, ..]:
+                    return "Shared IPv4 address (carrier-grade NAT).";
+                case [>= 224 and <= 239, ..]:
+                    return "Multicast IPv4 address.";
+            }
         }
         else
         {

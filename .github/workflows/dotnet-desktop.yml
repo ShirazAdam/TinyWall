@@ -1,4 +1,4 @@
-name: .NET 10 Desktop
+name: .NET 11 Desktop
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
     - name: Install .NET
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
 
     - name: Validate MSI project and application packaging checks
       shell: pwsh
@@ -65,7 +65,7 @@ jobs:
     - name: Install .NET
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
 
     - name: Allow command-line Installer Projects builds
       shell: pwsh
@@ -110,7 +110,7 @@ jobs:
     - name: Install .NET
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
 
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v3

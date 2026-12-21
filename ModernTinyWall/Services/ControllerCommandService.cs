@@ -1,5 +1,6 @@
 using ModernTinyWall.TinyWall;
 using ModernTinyWall.Windows;
+using ModernTinyWall.Exceptions;
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -25,6 +26,9 @@ internal sealed partial class ControllerCommandService : IControllerCommandServi
 {
     private readonly Controller _controller = new("TinyWallController");
     private readonly TrafficRateMonitor _trafficRateMonitor = new();
+    private readonly ITinyWallExceptionStore _exceptionStore;
+
+    public ControllerCommandService(ITinyWallExceptionStore exceptionStore) => _exceptionStore = exceptionStore;
 
     public Task<FirewallMode> GetProtectionModeAsync(CancellationToken cancellationToken = default)
     {
@@ -137,27 +141,31 @@ internal sealed partial class ControllerCommandService : IControllerCommandServi
         }, cancellationToken);
     }
 
-    public Task<CommandResult> WhitelistWindowUnderCursorAsync(CancellationToken cancellationToken = default)
+    public async Task<CommandResult> WhitelistWindowUnderCursorAsync(CancellationToken cancellationToken = default)
     {
-        return Task.Run(() =>
+        var selected = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!GetCursorPos(out var point))
-                return new CommandResult(false, "Could not get the cursor position.");
+                return (Path: (string?)null, Error: "Could not get the cursor position.");
 
             var window = WindowFromPoint(point);
             if (window == IntPtr.Zero)
-                return new CommandResult(false, "No window was found under the cursor.");
+                return (Path: (string?)null, Error: "No window was found under the cursor.");
 
             _ = GetWindowThreadProcessId(window, out var processId);
             if (processId == 0)
-                return new CommandResult(false, "Could not identify the selected window process.");
+                return (Path: (string?)null, Error: "Could not identify the selected window process.");
 
-            return MutateServerConfig(
-                config => config.ActiveProfile.AddExceptions(AppExceptionFactory.CreateForProcessId(processId)),
-                "Window application exceptions added.",
-                cancellationToken);
+            var path = ProcessManager.GetProcessPath(processId);
+            return string.IsNullOrWhiteSpace(path)
+                ? (Path: (string?)null, Error: "Could not identify the selected window executable.")
+                : (Path: path, Error: string.Empty);
         }, cancellationToken);
+        if (selected.Path is null)
+            return new CommandResult(false, selected.Error);
+        var result = await _exceptionStore.AddExecutableExceptionsAsync(selected.Path, cancellationToken);
+        return new CommandResult(result.Success, result.Message, result.HasWarning);
     }
 
     private Task<CommandResult> MutateServerConfigAsync(Func<ServerConfiguration, string> mutation, CancellationToken cancellationToken)
@@ -256,4 +264,4 @@ internal sealed partial class ControllerCommandService : IControllerCommandServi
     private static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }
 
-internal sealed record CommandResult(bool Success, string Message);
+internal sealed record CommandResult(bool Success, string Message, bool HasWarning = false);

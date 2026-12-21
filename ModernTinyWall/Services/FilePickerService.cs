@@ -8,7 +8,10 @@ internal static partial class FilePickerService
     private const int MaxPath = 260;
     private const string SettingsFileFilter = "TinyWall settings (*.tws)\0*.tws\0All files (*.*)\0*.*\0";
     private const string CsvFileFilter = "CSV files (*.csv)\0*.csv\0All files (*.*)\0*.*\0";
+    private const string ExecutableFileFilter = "Executables (*.exe;*.com)\0*.exe;*.com\0All files (*.*)\0*.*\0";
+    private const string RuleBackupFileFilter = "Modern TinyWall rule backups (*.twrules)\0*.twrules\0All files (*.*)\0*.*\0";
     private const string SettingsExtension = "tws";
+    private const string RuleBackupExtension = "twrules";
     private const string CsvExtension = "csv";
     private const uint OFN_EXPLORER = 0x00080000;
     private const uint OFN_FILEMUSTEXIST = 0x00001000;
@@ -17,8 +20,26 @@ internal static partial class FilePickerService
 
     public static string? PickOpenFile(IntPtr owner, string title)
     {
+        return PickOpenFile(owner, title, SettingsFileFilter);
+    }
+
+    public static string? PickOpenRuleBackupFile(IntPtr owner, string title)
+    {
+        return PickOpenFile(owner, title, RuleBackupFileFilter);
+    }
+
+    public static string? PickExecutable(IntPtr owner, string title) =>
+        PickOpenFile(owner, title, ExecutableFileFilter);
+
+    public static string? PickSaveRuleBackupFile(IntPtr owner, string title, string defaultFileName)
+    {
+        return PickSaveFile(owner, title, defaultFileName, RuleBackupFileFilter, RuleBackupExtension);
+    }
+
+    private static string? PickOpenFile(IntPtr owner, string title, string fileFilter)
+    {
         var fileBuffer = Marshal.AllocHGlobal(MaxPath * sizeof(char));
-        var filterBuffer = Marshal.StringToHGlobalUni(SettingsFileFilter);
+        var filterBuffer = Marshal.StringToHGlobalUni(fileFilter);
         var titleBuffer = Marshal.StringToHGlobalUni(title);
 
         try

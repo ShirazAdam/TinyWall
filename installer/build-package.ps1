@@ -541,15 +541,10 @@ foreach ($rid in $architectures) {
         }
 
         $dependencyInjectionVersion = Get-LegacyPackageVersion $legacyPath 'Microsoft.Extensions.DependencyInjection'
-        $codeDomVersion = Get-LegacyPackageVersion $legacyPath 'System.CodeDom'
-        $immutableVersion = Get-LegacyPackageVersion $legacyPath 'System.Collections.Immutable'
-        $metadataVersion = Get-LegacyPackageVersion $legacyPath 'System.Reflection.Metadata'
         & dotnet publish $modernProject --configuration Release --runtime $rid --self-contained true `
             -p:WindowsAppSDKSelfContained=true --output $modernPath --artifacts-path $buildRoot `
             "-p:DirectoryBuildTargetsPath=$(Join-Path $PSScriptRoot 'Packaging.Dependencies.targets')" `
-            "-p:PackagingDependencyInjectionVersion=$dependencyInjectionVersion" `
-            "-p:PackagingCodeDomVersion=$codeDomVersion" "-p:PackagingImmutableVersion=$immutableVersion" `
-            "-p:PackagingMetadataVersion=$metadataVersion" --verbosity minimal
+            "-p:PackagingDependencyInjectionVersion=$dependencyInjectionVersion" --verbosity minimal
         if ($LASTEXITCODE -ne 0) {
             throw "Publishing Modern TinyWall for $rid failed."
         }

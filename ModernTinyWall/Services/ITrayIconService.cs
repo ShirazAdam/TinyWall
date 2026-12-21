@@ -19,6 +19,7 @@ internal interface ITrayIconService : IDisposable
     bool HandleWindowMessage(uint message, IntPtr wParam, IntPtr lParam);
     IReadOnlyList<TrayCommand> GetCommands();
     void InvokeCommand(string commandId);
+    bool ShowNotification(string title, string message, string? commandId);
 }
 
 internal sealed record TrayCommand(string Id, string DisplayName);
