@@ -55,5 +55,9 @@
     <Compile Include="..\ModernTinyWall\Services\SettingsService.cs" Link="SettingsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\IMaintenanceService.cs" Link="IMaintenanceService.cs" />
     <Compile Include="..\ModernTinyWall\ViewModels\SettingsPageViewModel.cs" Link="SettingsPageViewModel.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ConnectivityRepairEvidence.cs" Link="ConnectivityRepairEvidence.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ConnectivityRepairRules.cs" Link="ConnectivityRepairRules.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ConnectivityRepairService.cs" Link="ConnectivityRepairService.cs" />
+    <Compile Include="..\ModernTinyWall\ViewModels\ConnectivityRepairPageViewModel.cs" Link="ConnectivityRepairPageViewModel.cs" />
   </ItemGroup>
 </Project>

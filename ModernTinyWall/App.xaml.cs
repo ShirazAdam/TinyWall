@@ -36,6 +36,10 @@ public partial class App : Application
         services.AddSingleton<ConnectionHistoryService>();
         services.AddSingleton<FirstObservedNotificationQueue>();
         services.AddSingleton<DataUsageBudgetMonitor>();
+        services.AddSingleton(sp => new ConnectivityRepairService(
+            sp.GetRequiredService<ConnectionHistoryService>(),
+            sp.GetRequiredService<ITinyWallExceptionStore>(),
+            new OptionsService()));
         services.AddSingleton<FirewallPromptMonitor>();
         services.AddSingleton<FirewallPromptInbox>();
         services.AddSingleton(_ => new SettingsPageViewModel(new SettingsService(), new MaintenanceService(),
