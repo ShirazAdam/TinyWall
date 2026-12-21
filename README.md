@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.12**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.13**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -38,6 +38,7 @@ Modern TinyWall is **4.8.12**; legacy TinyWall and the versioned shared librarie
 - **First observed activity notifications:** optionally receive grouped tray notifications when an application's executable path is first observed in the retained activity history. These are not security verdicts, can be snoozed, and are reviewable from Activity history.
 - **Data usage budget alerts:** set daily or rolling 30-day limits for all applications or one executable, and get a single tray notification when recorded usage reaches a limit. Alerts never block or throttle traffic.
 - **Guided connectivity repair:** choose an application and time window, review its sampled blocked connections and related exceptions alongside the limits of that evidence, then preview the narrowest outbound rule for one destination and confirm it separately. Nothing is changed automatically.
+- **Network profiles (read-only view):** see the networks Windows reports, their Public, Private or Domain category, possible VPN or tunnel adapters, and exactly what TinyWall applies: the active TinyWall profile, firewall mode, machine-wide settings and other stored profiles.
 - **Improved Connections:** aligned columns, horizontal scrolling on narrower windows, and **Filter/Refresh** from either the button or Enter/Return in the search box.
 - **Adjustable tables:** headers remain visible while scrolling, column edges can be dragged to resize, and heading clicks switch between ascending and descending ordering. Each table remembers its widths and sort choice on this PC; new tables default to the first name column, ascending.
 - **Task Manager-style grouping:** rows for the same application are grouped under one row showing a total count, such as `chrome.exe (12)`, with an arrow to expand or collapse the group.
@@ -170,6 +171,11 @@ Select an observed destination to preview the narrowest rule: outbound only, for
 
 **Review and save rule...** shows the full preview in a separate confirmation; **Cancel** saves nothing. Before saving, the related exceptions are read again. If they have changed since the preview, nothing is saved and the review is refreshed. The rule is then saved through the same guarded path as other exception changes and recorded in Rule change history, and the service rejects the save if its settings changed after the exception store read them. A change made elsewhere in the brief moment between the page's check and that read is not reflected in the preview; Rule change history shows what was saved. When the new history record can be identified, **Undo this change** is offered with the same conditions as Rule change history; otherwise undo it there. Saving may not fix the problem, and the application may need to retry. Firewall mode and other decisions are unchanged.
 
+### Network profiles
+
+Choose **Network profiles** in the sidebar or command palette. **Windows networks** lists each connected network with the category Windows gives it (Public, Private or Domain), whether Windows detects Internet access, and its adapters. A single summary states whether the situation is clear: one connected network with a known category, no network, an unrecognised category, several connected networks (ambiguous, because the network used depends on the destination), or a possible VPN. VPN detection is a best guess from the adapter type (PPP, tunnel or the virtual adapter type many VPN drivers use) and well-known VPN names, including adapters that Windows does not attach to any network. Modern TinyWall reads this from the Windows Network List Manager and never changes the category.
+
+**What TinyWall applies** explains that TinyWall does not use the Windows category: its active profile applies to every adapter, including VPN adapters. It shows the active profile's name and rules (permanent, temporary and hard-block counts, special profiles, **Allow local subnet** and display-off blocking), the firewall mode and the machine-wide hosts-file lock and blocklists, and warns when local subnet traffic is allowed, because that then includes any public network you join. **Stored TinyWall profiles** lists every profile the service has saved. If the service cannot be contacted or is locked, the Windows view still loads and the TinyWall part says why it is unavailable.
 ### Experimental pending-connection driver
 
 `TinyWall.Driver` adds an opt-in Windows Filtering Platform callout for holding unapproved outbound TCP and UDP connections while Modern TinyWall asks for a decision. TCP authorisation is pended; UDP additionally clones the initial datagram and reinjects it after approval. IPv4 and IPv6 are supported by the source implementation. Existing permits, explicit blocks, and blocklist rules take precedence. This path applies only in Normal mode and is not enabled during display-off blocking.

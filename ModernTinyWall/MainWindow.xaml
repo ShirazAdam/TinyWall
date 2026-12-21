@@ -63,6 +63,9 @@
             <NavigationViewItem Content="Connectivity repair" Tag="ConnectivityRepair" Margin="12,4">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE90F;" /></NavigationViewItem.Icon>
             </NavigationViewItem>
+            <NavigationViewItem Content="Network profiles" Tag="NetworkProfiles" Margin="12,4">
+                <NavigationViewItem.Icon><FontIcon Glyph="&#xE968;" /></NavigationViewItem.Icon>
+            </NavigationViewItem>
             <NavigationViewItem Content="Processes" Tag="Processes" Margin="12,4">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE737;" /></NavigationViewItem.Icon>
             </NavigationViewItem>
