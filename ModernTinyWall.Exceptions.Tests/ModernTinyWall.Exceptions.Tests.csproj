@@ -1,15 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <IsPackable>false</IsPackable>
-    <MSTestParallelizeWorkers>0</MSTestParallelizeWorkers>
-    <MSTestParallelizeScope>MethodLevel</MSTestParallelizeScope>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageReference Include="MSTest.TestAdapter" Version="4.0.2" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
     <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
@@ -42,15 +40,31 @@
     <Compile Include="..\ModernTinyWall\Services\TrayStatusText.cs" Link="TrayStatusText.cs" />
     <Compile Include="..\ModernTinyWall\Services\EndpointContext.cs" Link="EndpointContext.cs" />
     <Compile Include="..\ModernTinyWall\Services\FirewallPromptBacklog.cs" Link="FirewallPromptBacklog.cs" />
+    <Compile Include="..\ModernTinyWall\Services\FirewallPromptInbox.cs" Link="FirewallPromptInbox.cs" />
     <Compile Include="..\ModernTinyWall\Models\SettingsSection.cs" Link="SettingsSection.cs" />
     <Compile Include="..\ModernTinyWall\Models\ExceptionHealthAnalyzer.cs" Link="ExceptionHealthAnalyzer.cs" />
+    <Compile Include="..\ModernTinyWall\Models\RuleTargetAnalyzer.cs" Link="RuleTargetAnalyzer.cs" />
     <Compile Include="..\ModernTinyWall\Models\ConnectionHistorySummary.cs" Link="ConnectionHistorySummary.cs" />
     <Compile Include="..\ModernTinyWall\Models\TablePreferences.cs" Link="TablePreferences.cs" />
     <Compile Include="..\ModernTinyWall\Services\IConnectionsService.cs" Link="IConnectionsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\ConnectionHistoryService.cs" Link="ConnectionHistoryService.cs" />
+    <Compile Include="..\ModernTinyWall\Services\FirstObservedActivityNotifications.cs" Link="FirstObservedActivityNotifications.cs" />
+    <Compile Include="..\ModernTinyWall\Models\DataUsageBudget.cs" Link="DataUsageBudget.cs" />
+    <Compile Include="..\ModernTinyWall\Services\DataUsageBudgetMonitor.cs" Link="DataUsageBudgetMonitor.cs" />
     <Compile Include="..\ModernTinyWall\Services\ISettingsService.cs" Link="ISettingsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\SettingsService.cs" Link="SettingsService.cs" />
     <Compile Include="..\ModernTinyWall\Services\IMaintenanceService.cs" Link="IMaintenanceService.cs" />
     <Compile Include="..\ModernTinyWall\ViewModels\SettingsPageViewModel.cs" Link="SettingsPageViewModel.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ConnectivityRepairEvidence.cs" Link="ConnectivityRepairEvidence.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ConnectivityRepairRules.cs" Link="ConnectivityRepairRules.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ConnectivityRepairService.cs" Link="ConnectivityRepairService.cs" />
+    <Compile Include="..\ModernTinyWall\ViewModels\ConnectivityRepairPageViewModel.cs" Link="ConnectivityRepairPageViewModel.cs" />
+    <Compile Include="..\ModernTinyWall\Models\NetworkContext.cs" Link="NetworkContext.cs" />
+    <Compile Include="..\ModernTinyWall\Services\NetworkProfilesService.cs" Link="NetworkProfilesService.cs" />
+    <Compile Include="..\ModernTinyWall\Services\WindowsNetworkReader.cs" Link="WindowsNetworkReader.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ProfileSwitchPlan.cs" Link="ProfileSwitchPlan.cs" />
+    <Compile Include="..\ModernTinyWall\Models\AutoSwitchDecider.cs" Link="AutoSwitchDecider.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ProfileChangeHistory.cs" Link="ProfileChangeHistory.cs" />
+    <Compile Include="..\ModernTinyWall\Services\NetworkProfileMonitor.cs" Link="NetworkProfileMonitor.cs" />
   </ItemGroup>
 </Project>

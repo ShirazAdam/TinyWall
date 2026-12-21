@@ -21,7 +21,16 @@ internal sealed record ModernTinyWallOptions
     public bool ShowConnectionsCard { get; init; } = true;
     public bool ShowBlockedTrafficCard { get; init; } = true;
     public bool CollectConnectionHistory { get; init; }
+    public bool CollectConnectionHistoryInTray { get; init; }
+    public string[] ConnectionHistoryExcludedPaths { get; init; } = [];
     public int ConnectionHistoryRetentionDays { get; init; } = 30;
+    public bool NotifyFirstObservedActivity { get; init; }
+    public DateTimeOffset? FirstObservedNotificationsSnoozedUntil { get; init; }
+    public DataUsageBudget[]? DataUsageBudgets { get; init; } = [];
+    public DataUsageBudgetAlert[]? DataUsageBudgetAlerts { get; init; } = [];
+    public bool DataUsageBudgetNotificationsEnabled { get; init; } = true;
+    public bool NetworkProfileAutoSwitch { get; init; }
+    public Dictionary<string, string>? NetworkProfileMappings { get; init; } = new();
     public bool OnboardingComplete { get; init; }
     public Dictionary<Guid, string> RuleTags { get; init; } = new();
     public Dictionary<string, TablePreferences> Tables { get; init; } = new();

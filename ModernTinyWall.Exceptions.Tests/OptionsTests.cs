@@ -43,6 +43,43 @@ public sealed class OptionsTests
     }
 
     [TestMethod]
+    public async Task ExistingHistoryOptInDoesNotEnableTrayCollection()
+    {
+        await File.WriteAllTextAsync(_path, """{"CollectConnectionHistory":true,"ConnectionHistoryRetentionDays":7}""");
+        var service = new OptionsService(_path);
+        var options = await service.LoadAsync();
+        Assert.IsTrue(options.CollectConnectionHistory);
+        Assert.IsFalse(options.CollectConnectionHistoryInTray);
+        Assert.IsEmpty(options.ConnectionHistoryExcludedPaths);
+
+        await service.SaveAsync(options with
+        {
+            CollectConnectionHistoryInTray = true,
+            ConnectionHistoryExcludedPaths = [@"C:\Apps\Example.exe"]
+        });
+        var reloaded = await new OptionsService(_path).LoadAsync();
+        Assert.IsTrue(reloaded.CollectConnectionHistoryInTray);
+        Assert.AreEqual(7, reloaded.ConnectionHistoryRetentionDays);
+        CollectionAssert.AreEqual(new[] { @"C:\Apps\Example.exe" }, reloaded.ConnectionHistoryExcludedPaths);
+    }
+
+    [TestMethod]
+    public async Task FirstObservedNotificationsAreOptInAndSnoozeSurvivesReload()
+    {
+        await File.WriteAllTextAsync(_path, """{"CollectConnectionHistory":true}""");
+        var service = new OptionsService(_path);
+        var options = await service.LoadAsync();
+        Assert.IsFalse(options.NotifyFirstObservedActivity);
+        Assert.IsNull(options.FirstObservedNotificationsSnoozedUntil);
+
+        var until = new DateTimeOffset(2026, 12, 21, 9, 30, 0, TimeSpan.Zero);
+        await service.SaveAsync(options with { NotifyFirstObservedActivity = true, FirstObservedNotificationsSnoozedUntil = until });
+        var reloaded = await new OptionsService(_path).LoadAsync();
+        Assert.IsTrue(reloaded.NotifyFirstObservedActivity);
+        Assert.AreEqual(until, reloaded.FirstObservedNotificationsSnoozedUntil);
+    }
+
+    [TestMethod]
     public async Task MissingSettingsDefaultToAllSeries()
     {
         var options = await new OptionsService(_path).LoadAsync();

@@ -17,10 +17,13 @@ internal sealed class ConnectionsService : IConnectionsService
 
     public Task<IReadOnlyList<ConnectionRow>> GetConnectionsAsync(ConnectionQuery query, CancellationToken cancellationToken = default)
     {
-        return Task.Run<IReadOnlyList<ConnectionRow>>(() => BuildConnections(query, cancellationToken), cancellationToken);
+        return Task.Run<IReadOnlyList<ConnectionRow>>(() => BuildConnections(query, cancellationToken).Rows, cancellationToken);
     }
 
-    private List<ConnectionRow> BuildConnections(ConnectionQuery query, CancellationToken cancellationToken)
+    public Task<ConnectionHistorySnapshot> GetHistorySnapshotAsync(CancellationToken cancellationToken) =>
+        Task.Run(() => BuildConnections(new ConnectionQuery(true, true, true, string.Empty), cancellationToken), cancellationToken);
+
+    private ConnectionHistorySnapshot BuildConnections(ConnectionQuery query, CancellationToken cancellationToken)
     {
         var rows = new List<ConnectionRow>();
         AddTcpRows(rows, NetStat.GetExtendedTcp4Table(false), query, cancellationToken);
@@ -33,17 +36,14 @@ internal sealed class ConnectionsService : IConnectionsService
             AddUdpRows(rows, NetStat.GetExtendedUdp6Table(false), dummyRemote, cancellationToken);
         }
 
-        if (query.ShowBlocked)
-        {
-            AddBlockedRows(rows, cancellationToken);
-        }
+        var blockedLogAvailable = query.ShowBlocked && TryAddBlockedRows(rows, cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(query.SearchText))
         {
             rows = [.. rows.Where(row => row.Application.Contains(query.SearchText, StringComparison.CurrentCultureIgnoreCase))];
         }
 
-        return rows;
+        return new(rows, blockedLogAvailable);
     }
 
     private static void AddTcpRows(List<ConnectionRow> rows, TcpTable table, ConnectionQuery query, CancellationToken cancellationToken)
@@ -69,12 +69,16 @@ internal sealed class ConnectionsService : IConnectionsService
         }
     }
 
-    private void AddBlockedRows(List<ConnectionRow> rows, CancellationToken cancellationToken)
+    private bool TryAddBlockedRows(List<ConnectionRow> rows, CancellationToken cancellationToken)
     {
         try
         {
-            var request = _controller.BeginReadFwLog();
-            var fwLog = Controller.EndReadFwLog(request.Response);
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = _controller.BeginReadFwLog().Response;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (response is not TwMessageReadFwLog)
+                return false;
+            var fwLog = Controller.EndReadFwLog(response);
             var now = DateTime.Now;
             var recentBlockedEntries = CoalesceRecentBlockedEntries(fwLog, now);
 
@@ -87,7 +91,7 @@ internal sealed class ConnectionsService : IConnectionsService
 
                     rows.Add(new ConnectionRow(
                         GetBlockedApplication(entry),
-                        entry.AppPath ?? string.Empty,
+                            entry.AppPath ?? string.Empty,
                     entry.Protocol.ToString(),
                     entry.LocalPort.ToString().PadLeft(5),
                     entry.LocalIp,
@@ -96,10 +100,12 @@ internal sealed class ConnectionsService : IConnectionsService
                     "Blocked",
                     DirectionToString(entry.Direction)));
             }
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The TinyWall service may be unavailable; active/listening data remains useful without blocked log data.
+            Debug.WriteLine($"Could not read the TinyWall blocked connection log: {ex}");
+            return false;
         }
     }
 

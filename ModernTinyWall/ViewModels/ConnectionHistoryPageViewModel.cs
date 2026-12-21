@@ -70,9 +70,7 @@ internal sealed class ConnectionHistoryPageViewModel : INotifyPropertyChanged
             foreach (var entry in entries)
                 Entries.Add(entry);
 
-            StatusMessage = _historyService.LastError is { Length: > 0 } error
-                ? error
-                : $"{Entries.Count:N0} recorded connection{(Entries.Count == 1 ? string.Empty : "s")}";
+            StatusMessage = $"{Entries.Count:N0} recorded connection{(Entries.Count == 1 ? string.Empty : "s")}";
         }
         catch (Exception ex)
         {
@@ -98,6 +96,8 @@ internal sealed class ConnectionHistoryPageViewModel : INotifyPropertyChanged
             StatusMessage = $"Could not clear local connection history: {ex.Message}";
         }
     }
+
+    internal void SetStatus(string message) => StatusMessage = message;
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

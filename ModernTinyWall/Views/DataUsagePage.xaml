@@ -34,6 +34,8 @@
                 <ComboBoxItem Content="Last 30 days" />
                 <ComboBoxItem Content="All time" />
             </ComboBox>
+            <Button Content="Budget alerts" Click="BudgetAlerts_Click" VerticalAlignment="Bottom"
+                    ToolTipService.ToolTip="Notify when recorded usage reaches a daily or rolling 30-day limit. Alert only." />
         </StackPanel>
         <StackPanel Grid.Row="3" Spacing="6">
             <Grid ColumnSpacing="8">
@@ -47,6 +49,8 @@
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
             <TextBlock Text="{x:Bind ViewModel.Summary, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock x:Name="BudgetSummary" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
         <Border Grid.Row="4" BorderBrush="{ThemeResource ModernBorderBrush}"
                 BorderThickness="1" CornerRadius="12"

@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-	<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+	<TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
 	<PlatformTarget>AnyCPU</PlatformTarget>
-	<LangVersion>14.0</LangVersion>
 	<OutputType>WinExe</OutputType>
 	<UseWindowsForms>true</UseWindowsForms>
 	<NeutralLanguage>en-GB</NeutralLanguage>
@@ -14,8 +13,6 @@
 	<RootNamespace>ModernTinyWall.TinyWall</RootNamespace>
 	<EnableNETAnalyzers>true</EnableNETAnalyzers>
 	<EnableWindowsTargeting>true</EnableWindowsTargeting>
-	<!-- Used for WinRT access in .Net 4.8, not needed with .NET 5+ -->
-
   </PropertyGroup>
   <PropertyGroup>
 	<Product>TinyWall</Product>
@@ -23,7 +20,7 @@
 	<Company>Modern TinyWall</Company>
 	<Description>A free, lightweight and non-intrusive firewall.</Description>
 	<Copyright>Copyright © 2026 Modern TinyWall</Copyright>
-	<Version>4.7.8</Version>
+	<Version>4.8.0</Version>
   </PropertyGroup>
   <PropertyGroup>
 	<ApplicationIcon>Resources\img\firewall.ico</ApplicationIcon>
@@ -63,8 +60,8 @@
 	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	</PackageReference>
 	<PackageReference Include="System.Management" Version="11.0.0" />
-	<PackageReference Include="System.Reflection.MetadataLoadContext" Version="11.0.0-preview.4.26230.115" />
-	<PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0-preview.4.26230.115" />
+	<PackageReference Include="System.Reflection.MetadataLoadContext" Version="11.0.0" />
+	<PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
 	<PackageReference Include="System.IO.Pipes.AccessControl" Version="5.0.0" />
 	<PackageReference Include="System.Runtime.WindowsRuntime" Version="4.7.0" />
 

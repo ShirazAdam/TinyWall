@@ -13,6 +13,7 @@ using ModernTinyWall.TinyWall;
 using ModernTinyWall.Views;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -31,16 +32,21 @@ public sealed partial class MainWindow
 {
     private readonly ITrayIconService _trayIconService = new TrayIconService();
     private readonly IFirewallModeService _firewallModeService = new FirewallModeService();
-    private readonly IControllerCommandService _controllerCommandService = new ControllerCommandService();
+    private readonly IControllerCommandService _controllerCommandService = new ControllerCommandService(App.Services.GetRequiredService<ITinyWallExceptionStore>());
     private readonly IOptionsService _optionsService = new OptionsService();
     private readonly FirewallPromptMonitor _firewallPromptMonitor = App.Services.GetRequiredService<FirewallPromptMonitor>();
+    private readonly FirewallPromptInbox _promptInbox = App.Services.GetRequiredService<FirewallPromptInbox>();
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
+    private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
+    private readonly DataUsageBudgetMonitor _dataUsageBudgetMonitor = App.Services.GetRequiredService<DataUsageBudgetMonitor>();
+    private readonly NetworkProfileMonitor _networkProfileMonitor = App.Services.GetRequiredService<NetworkProfileMonitor>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
     private readonly FirewallPromptBacklog _firewallPromptBacklog = new();
     private readonly CancellationTokenSource _promptMonitoringCancellation = new();
-    private readonly Channel<FirewallLogEntry> _promptQueue = Channel.CreateBounded<FirewallLogEntry>(
-        new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
+    private sealed record PromptRequest(FirewallLogEntry Entry, bool ExplicitReview);
+    private readonly Channel<PromptRequest> _promptQueue = Channel.CreateBounded<PromptRequest>(
+        new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     private readonly ConcurrentDictionary<ulong, byte> _queuedPending = new();
     private readonly IntPtr _windowHandle;
     private readonly IntPtr _previousWindowProc;
@@ -48,6 +54,7 @@ public sealed partial class MainWindow
     private int _traySnapshotRefreshInProgress;
     private bool _isTerminating;
     private bool _isWindowVisible = true;
+    private bool _isHiddenToTray;
     private readonly UISettings _uiSettings = new();
     private Type? _pendingPageType;
     private bool _isNavigating;
@@ -88,8 +95,13 @@ public sealed partial class MainWindow
         _previousWindowProc = SetWindowLongPtr(_windowHandle, GwlpWndproc, Marshal.GetFunctionPointerForDelegate(_windowProc));
         _trayIconService.CommandInvoked += TrayIconService_CommandInvoked;
         _trayIconService.Initialise(_windowHandle);
-        _connectionHistoryService.SetWindowVisible(_isWindowVisible);
-        _ = ConfigureConnectionHistoryAsync();
+        _connectionHistoryService.ActivityFirstObserved += ConnectionHistoryService_ActivityFirstObserved;
+        _connectionHistoryService.HistoryCleared += _firstObservedQueue.Clear;
+        _dataUsageBudgetMonitor.BudgetsReached += DataUsageBudgetMonitor_BudgetsReached;
+        _dataUsageBudgetMonitor.Start();
+        _networkProfileMonitor.Notified += NetworkProfileMonitor_Notified;
+        _networkProfileMonitor.Start();
+        _connectionHistoryService.SetWindowState(_isWindowVisible);
         var paletteAccelerator = new KeyboardAccelerator
         {
             Key = VirtualKey.K,
@@ -235,7 +247,13 @@ public sealed partial class MainWindow
         _windowSizeSaveTimer.Stop();
         _windowSizeSaveTimer.Tick -= WindowSizeSaveTimer_Tick;
         AppWindow.Changed -= AppWindow_Changed;
-        _connectionHistoryService.SetWindowVisible(false);
+        _connectionHistoryService.Stop();
+        _connectionHistoryService.ActivityFirstObserved -= ConnectionHistoryService_ActivityFirstObserved;
+        _connectionHistoryService.HistoryCleared -= _firstObservedQueue.Clear;
+        _dataUsageBudgetMonitor.Stop();
+        _dataUsageBudgetMonitor.BudgetsReached -= DataUsageBudgetMonitor_BudgetsReached;
+        _networkProfileMonitor.Stop();
+        _networkProfileMonitor.Notified -= NetworkProfileMonitor_Notified;
         _protectionModeTimer.Stop();
         _protectionModeTimer.Tick -= ProtectionModeTimer_Tick;
         ShellNavigation.ActualThemeChanged -= ShellNavigation_ActualThemeChanged;
@@ -306,10 +324,19 @@ public sealed partial class MainWindow
                 foreach (var entry in events)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
+                    var added = _promptInbox.Record(entry, DateTime.UtcNow);
+                    if (added == InboxAddResult.Grouped)
                         continue;
-                    if (!_promptQueue.Writer.TryWrite(entry))
+                    if (added == InboxAddResult.Full)
+                        _trayIconService.SetStatus("Prompt inbox is full; some attempts cannot be retained for later review.");
+                    if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
                     {
+                        _promptInbox.PromptFinished(entry, DateTime.UtcNow);
+                        continue;
+                    }
+                    if (!_promptQueue.Writer.TryWrite(new PromptRequest(entry, false)))
+                    {
+                        _promptInbox.PromptFinished(entry, DateTime.UtcNow);
                         if (entry.PendingConnectionId != 0)
                         {
                             _queuedPending.TryRemove(entry.PendingConnectionId, out _);
@@ -346,13 +373,14 @@ public sealed partial class MainWindow
     {
         try
         {
-            await foreach (var entry in _promptQueue.Reader.ReadAllAsync(cancellationToken))
+            await foreach (var request in _promptQueue.Reader.ReadAllAsync(cancellationToken))
             {
+                var entry = request.Entry;
                 try
                 {
                     if (entry.PendingConnectionId != 0 && !_firewallPromptMonitor.IsPending(entry.PendingConnectionId))
                         continue;
-                    if (_firewallPromptBacklog.IsObsolete(entry))
+                    if (!request.ExplicitReview && _firewallPromptBacklog.IsObsolete(entry))
                         continue;
                     if (await ShowFirewallPromptAsync(entry) && entry.PendingConnectionId != 0)
                         _firewallPromptMonitor.ForgetPending(entry.PendingConnectionId);
@@ -377,14 +405,32 @@ public sealed partial class MainWindow
                 }
                 finally
                 {
+                    _promptInbox.PromptFinished(entry, DateTime.UtcNow);
                     if (entry.PendingConnectionId != 0)
                         _queuedPending.TryRemove(entry.PendingConnectionId, out _);
                 }
+
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+    }
+
+    internal string QueueInboxReview(PromptInboxGroup group)
+    {
+        var entry = FirewallPromptInbox.FindReview(group, _firewallPromptMonitor.IsPending);
+        if (entry is null)
+            return "No connection in this group is still awaiting a decision. Pending connections may have expired or the service may be unavailable.";
+        if (entry.PendingConnectionId != 0 && !_queuedPending.TryAdd(entry.PendingConnectionId, 0))
+            return "This pending connection is already queued for review.";
+        if (!_promptQueue.Writer.TryWrite(new PromptRequest(entry, true)))
+        {
+            if (entry.PendingConnectionId != 0)
+                _queuedPending.TryRemove(entry.PendingConnectionId, out _);
+            return "The prompt queue is full. The connection remains subject to the service's timeout.";
+        }
+        return "Review queued. Pending connections can expire before they are shown.";
     }
 
     private async Task<bool> ShowFirewallPromptAsync(FirewallLogEntry entry)
@@ -457,6 +503,28 @@ public sealed partial class MainWindow
         text.Children.Add(new TextBlock { Text = executablePath, TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = $"{entry.Protocol} to {endpoint}", TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = EndpointContext.Describe(entry.RemoteIp), TextWrapping = TextWrapping.Wrap });
+        var explanationText = new TextBlock { Text = "Loading current exceptions...", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        text.Children.Add(new Expander
+        {
+            Header = "Why was this blocked?",
+            Content = explanationText,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        });
+        try
+        {
+            var exceptions = await _exceptionStore.GetExceptionsAsync(new ExceptionQuery(string.Empty))
+                .WaitAsync(TimeSpan.FromSeconds(1), _promptMonitoringCancellation.Token);
+            explanationText.Text = BlockedConnectionExplanation.Describe(entry, exceptions);
+        }
+        catch (TimeoutException)
+        {
+            explanationText.Text = "Current exceptions could not be read in time. The effective firewall rule and reason are unknown.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug.WriteLine($"Could not read exceptions for blocked connection: {ex}");
+            explanationText.Text = "Current exceptions are unavailable. The effective firewall rule and reason are unknown.";
+        }
         Grid.SetColumn(text, 1);
         applicationDetails.Children.Add(text);
 
@@ -530,7 +598,7 @@ public sealed partial class MainWindow
                 new TemporaryDurationOption("1 hour", AppExceptionTimer.FOR_1_HOUR),
                 new TemporaryDurationOption("4 hours", AppExceptionTimer.FOR_4_HOURS),
                 new TemporaryDurationOption("9 hours", AppExceptionTimer.FOR_9_HOURS),
-                new TemporaryDurationOption("24 hours", AppExceptionTimer.FOR_24_HOURS),
+                new TemporaryDurationOption("19 hours", AppExceptionTimer.FOR_24_HOURS),
                 new TemporaryDurationOption("Until restart", AppExceptionTimer.UNTIL_REBOOT)
             },
             DisplayMemberPath = nameof(TemporaryDurationOption.Label),
@@ -579,6 +647,31 @@ public sealed partial class MainWindow
             _trayIconService.SetStatus("Pending connection expired or was withdrawn. No rule was saved.");
             return true;
         }
+        if (decision != FirewallPromptDecision.DenyOnce)
+        {
+            var preview = FirewallPromptRulePreview.Describe(entry, decision, temporaryDuration);
+            if (isPending && decision is (FirewallPromptDecision.AllowOnce or FirewallPromptDecision.AllowAlways or FirewallPromptDecision.AllowDestinationAlways))
+                preview += "\nThe pending connection is allowed before the rule is saved; saving the rule can still fail.";
+            if (!await new DialogueService().ConfirmAsync(Content.XamlRoot, "Preview rule change",
+                preview, "Apply rule"))
+            {
+                if (isPending)
+                {
+                    var denial = await _firewallPromptMonitor.ResolvePendingAsync(entry.PendingConnectionId, false);
+                    _trayIconService.SetStatus(denial.Success
+                        ? "Rule cancelled; pending connection denied."
+                        : $"Rule cancelled. {denial.Message}");
+                }
+                else
+                    _trayIconService.SetStatus("Rule change cancelled.");
+                return true;
+            }
+            if (isPending && !_firewallPromptMonitor.IsPending(entry.PendingConnectionId))
+            {
+                _trayIconService.SetStatus("Pending connection expired or was withdrawn. No rule was saved.");
+                return true;
+            }
+        }
         var allow = decision is FirewallPromptDecision.AllowOnce or FirewallPromptDecision.AllowAlways or FirewallPromptDecision.AllowDestinationAlways;
         if (isPending && allow)
         {
@@ -606,12 +699,12 @@ public sealed partial class MainWindow
         {
             var resolution = await _firewallPromptMonitor.ResolvePendingAsync(entry.PendingConnectionId, false);
             if (mutationResult.Success && !resolution.Success)
-                mutationResult = resolution;
+                mutationResult = new ExceptionMutationResult(false, $"{mutationResult.Message} {resolution.Message}");
         }
         else if (isPending && !mutationResult.Success)
             mutationResult = new ExceptionMutationResult(false, $"The connection decision was submitted, but the rule could not be saved: {mutationResult.Message}");
         _trayIconService.SetStatus(mutationResult.Message);
-        if (!mutationResult.Success)
+        if (!mutationResult.Success || mutationResult.HasWarning)
             await new DialogueService().ShowMessageAsync(Content.XamlRoot, "Connection decision", mutationResult.Message);
         return false;
     }
@@ -674,8 +767,8 @@ public sealed partial class MainWindow
     private IntPtr WndProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam)
     {
         if (message == WmShowWindow)
-            SetWindowVisibility(wParam != IntPtr.Zero);
-        else if (message == WmSize)
+            SetWindowVisibility(wParam != IntPtr.Zero, wParam == IntPtr.Zero && _isHiddenToTray);
+        else if (message == WmSize && !_isHiddenToTray)
             SetWindowVisibility(wParam.ToInt32() != SizeMinimized);
 
         if ((message == WmClose && !_isTerminating && ShouldCloseToTray()) || (message == WmSyscommand && (wParam.ToInt64() & 0xFFF0) == ScMinimise && ShouldMinimiseToTray()))
@@ -718,6 +811,35 @@ public sealed partial class MainWindow
     private void ProtectionModeTimer_Tick(object? sender, object args)
     {
         RefreshProtectionModeInBackground();
+        ShowPendingFirstObservedNotification();
+    }
+
+    private void ConnectionHistoryService_ActivityFirstObserved(IReadOnlyList<FirstObservedActivity> activities)
+    {
+        _firstObservedQueue.Add(activities, DateTimeOffset.Now);
+        DispatcherQueue.TryEnqueue(ShowPendingFirstObservedNotification);
+    }
+
+    private void DataUsageBudgetMonitor_BudgetsReached(DataUsageBudgetNotification notification) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isTerminating && !_trayIconService.ShowNotification(notification.Title, notification.Message, "dataUsage"))
+                Debug.WriteLine("Could not show the data usage budget notification.");
+        });
+
+    private void NetworkProfileMonitor_Notified(NetworkProfileNotification notification) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isTerminating && !_trayIconService.ShowNotification(notification.Title, notification.Message, "networkProfiles"))
+                Debug.WriteLine("Could not show the network profile notification.");
+        });
+
+    private void ShowPendingFirstObservedNotification()
+    {
+        if (_isTerminating || _firstObservedQueue.TryTakeNotification(DateTimeOffset.Now) is not { } notification)
+            return;
+        if (!_trayIconService.ShowNotification(notification.Title, notification.Message, "firstObservedReview"))
+            Debug.WriteLine("Could not show the first observed activity notification.");
     }
 
     private void RefreshProtectionModeInBackground()
@@ -822,6 +944,9 @@ public sealed partial class MainWindow
                 case "dataUsage":
                     ShowPage(typeof(DataUsagePage));
                     break;
+                case "networkProfiles":
+                    ShowPage(typeof(NetworkProfilesPage));
+                    break;
                 case "settings":
                     ShowPage(typeof(SettingsPage));
                     break;
@@ -829,6 +954,10 @@ public sealed partial class MainWindow
                     ShowPage(typeof(ConnectionsPage));
                     break;
                 case "activityHistory":
+                    ShowPage(typeof(ConnectionHistoryPage));
+                    break;
+                case "firstObservedReview":
+                    _firstObservedQueue.RequestReview();
                     ShowPage(typeof(ConnectionHistoryPage));
                     break;
                 case "processes":
@@ -917,6 +1046,9 @@ public sealed partial class MainWindow
             "Settings" => typeof(SettingsPage),
             "Connections" => typeof(ConnectionsPage),
             "ActivityHistory" => typeof(ConnectionHistoryPage),
+            "PromptInbox" => typeof(PromptInboxPage),
+            "ConnectivityRepair" => typeof(ConnectivityRepairPage),
+            "NetworkProfiles" => typeof(NetworkProfilesPage),
             "Processes" => typeof(ProcessesPage),
             "Services" => typeof(ServicesPage),
             "Exceptions" => typeof(ExceptionsPage),
@@ -927,12 +1059,13 @@ public sealed partial class MainWindow
         };
     }
 
-    private async Task ConfigureConnectionHistoryAsync()
+    internal async Task ConfigureConnectionHistoryAsync()
     {
         try
         {
             var options = await _optionsService.LoadAsync().ConfigureAwait(false);
-            _connectionHistoryService.Configure(options.CollectConnectionHistory, options.ConnectionHistoryRetentionDays);
+            _connectionHistoryService.Configure(options);
+            _firstObservedQueue.Configure(options, DateTimeOffset.Now);
         }
         catch (Exception ex)
         {
@@ -1003,6 +1136,9 @@ public sealed partial class MainWindow
             new PaletteCommand("Data usage", "Search application traffic totals", typeof(DataUsagePage)),
             new PaletteCommand("Connections", "Search active, listening and blocked connections", typeof(ConnectionsPage)),
             new PaletteCommand("Activity history", "Search local connection history", typeof(ConnectionHistoryPage)),
+            new PaletteCommand("Prompt inbox", "Review grouped connection prompts", typeof(PromptInboxPage)),
+            new PaletteCommand("Connectivity repair", "Review observed blocks and preview a narrow rule", typeof(ConnectivityRepairPage)),
+            new PaletteCommand("Network profiles", "See Windows networks and what TinyWall applies", typeof(NetworkProfilesPage)),
             new PaletteCommand("Processes", "Find running applications", typeof(ProcessesPage)),
             new PaletteCommand("Services", "Find Windows services", typeof(ServicesPage)),
             new PaletteCommand("Packages", "Find packaged applications", typeof(PackagesPage)),
@@ -1181,6 +1317,7 @@ public sealed partial class MainWindow
     public void TerminateApplication()
     {
         _isTerminating = true;
+        _connectionHistoryService.Stop();
         Close();
     }
 
@@ -1213,6 +1350,8 @@ public sealed partial class MainWindow
     {
         var result = await commandTask;
         _trayIconService.SetStatus(result.Message);
+        if (result.HasWarning)
+            await new DialogueService().ShowMessageAsync(Content.XamlRoot, "Rule change", result.Message);
         RefreshTraySnapshotInBackground();
         RefreshProtectionModeInBackground();
     }
@@ -1274,17 +1413,19 @@ public sealed partial class MainWindow
 
     private void HideWindow()
     {
+        SetWindowVisibility(false, isHiddenToTray: true);
         _ = ShowWindow(_windowHandle, SwHide);
-        SetWindowVisibility(false);
     }
 
-    private void SetWindowVisibility(bool isVisible)
+    private void SetWindowVisibility(bool isVisible, bool isHiddenToTray = false)
     {
+        if (_isWindowVisible != isVisible || _isHiddenToTray != isHiddenToTray)
+            _connectionHistoryService.SetWindowState(isVisible, isHiddenToTray);
+        _isHiddenToTray = isHiddenToTray;
         if (_isWindowVisible == isVisible)
             return;
 
         _isWindowVisible = isVisible;
-        _connectionHistoryService.SetWindowVisible(isVisible);
         if (isVisible && ShellRoot.IsLoaded)
             _ = ShowOnboardingIfNeededAsync();
         if (!isVisible)

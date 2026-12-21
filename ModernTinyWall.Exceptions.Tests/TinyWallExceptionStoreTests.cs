@@ -348,7 +348,7 @@ public sealed class TinyWallExceptionStoreTests
         }
     }
 
-    private sealed class FakeExceptionSettingsClient(MessageType getResponse) : IExceptionSettingsClient
+    internal sealed class FakeExceptionSettingsClient(MessageType getResponse) : IExceptionSettingsClient
     {
         public ServerConfiguration Config { get; } = new()
         {

@@ -58,6 +58,14 @@
                 <ComboBoxItem Content="Last 7 days" />
                 <ComboBoxItem Content="Last 30 days" />
             </ComboBox>
+            <ComboBox x:Name="TargetFilter" Header="Target file" SelectedIndex="0"
+                      SelectionChanged="Filters_SelectionChanged" MinWidth="160"
+                      ToolTipService.ToolTip="Filter executable and service rules by whether their target file was found">
+                <ComboBoxItem Content="Any status" />
+                <ComboBoxItem Content="Not found" />
+                <ComboBoxItem Content="Cannot verify" />
+                <ComboBoxItem Content="Found" />
+            </ComboBox>
             <TextBox Header="Filter tags" PlaceholderText="Tag" Width="140" TextChanged="TagFilter_TextChanged" />
         </StackPanel>
 
@@ -65,10 +73,15 @@
                  Title="Rule health review"
                  Message="{x:Bind ViewModel.HealthSummary, Mode=OneWay}" />
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Grid Grid.Row="4" ColumnSpacing="8" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.IsRefreshing, Mode=OneWay}" />
-            <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" VerticalAlignment="Center" />
-        </StackPanel>
+            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
 
         <Border Grid.Row="5" BorderBrush="{ThemeResource ModernBorderBrush}"
                 BorderThickness="1" CornerRadius="12"
@@ -114,6 +127,13 @@
             <Button Content="Add" Command="{x:Bind AddCommand}" />
             <Button Content="Modify" Command="{x:Bind ModifyCommand}" />
             <Button Content="Edit tags" Click="EditTags_Click" />
+            <Button Content="Missing targets" Click="ReviewTargets_Click"
+                    ToolTipService.ToolTip="Review rules whose application file was not found or could not be verified" />
+            <Button Content="Rule history" Click="RuleHistory_Click" />
+            <Button Content="Back up selected" Click="BackUpRules_Click"
+                    ToolTipService.ToolTip="Save the selected rules to a Modern TinyWall rule backup" />
+            <Button Content="Import backup" Click="ImportRules_Click"
+                    ToolTipService.ToolTip="Preview and import rules from a Modern TinyWall rule backup" />
             <Button Content="Remove selected" Command="{x:Bind RemoveCommand}" />
             <Button Content="Remove all" Command="{x:Bind RemoveAllCommand}" />
         </StackPanel>

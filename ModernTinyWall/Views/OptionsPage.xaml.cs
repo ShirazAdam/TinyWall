@@ -3,14 +3,16 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using ModernTinyWall.Services;
 using System;
-using System.Threading;
+using System.Linq;
 using System.Threading.Tasks;
+using WinRT.Interop;
 
 namespace ModernTinyWall.Views;
 
 public sealed partial class OptionsPage : Page
 {
     private readonly IOptionsService _optionsService = new OptionsService();
+    private ModernTinyWallOptions? _savedHistoryOptions;
     private bool _isLoading;
 
     public OptionsPage()
@@ -30,15 +32,10 @@ public sealed partial class OptionsPage : Page
             ProtectionCardSwitch.IsOn = options.ShowProtectionCard;
             ConnectionsCardSwitch.IsOn = options.ShowConnectionsCard;
             BlockedTrafficCardSwitch.IsOn = options.ShowBlockedTrafficCard;
-            CollectHistorySwitch.IsOn = options.CollectConnectionHistory;
-            HistoryRetentionBox.SelectedIndex = options.ConnectionHistoryRetentionDays switch
-            {
-                <= 7 => 0,
-                <= 30 => 1,
-                _ => 2
-            };
-            App.Services.GetRequiredService<ConnectionHistoryService>()
-                .Configure(options.CollectConnectionHistory, options.ConnectionHistoryRetentionDays);
+            _savedHistoryOptions = options;
+            ShowHistorySettings(options);
+            ShowHistoryExclusions(options);
+            ShowFirstObservedSnooze();
         }
         catch (Exception ex)
         {
@@ -75,6 +72,10 @@ public sealed partial class OptionsPage : Page
         var showConnectionsCard = ConnectionsCardSwitch.IsOn;
         var showBlockedTrafficCard = BlockedTrafficCardSwitch.IsOn;
         var collectConnectionHistory = CollectHistorySwitch.IsOn;
+        var collectInTray = CollectHistoryInTraySwitch.IsOn;
+        CollectHistoryInTraySwitch.IsEnabled = collectConnectionHistory;
+        var notifyFirstObserved = NotifyFirstObservedSwitch.IsOn;
+        NotifyFirstObservedSwitch.IsEnabled = collectConnectionHistory;
         var retentionDays = (HistoryRetentionBox.SelectedItem as ComboBoxItem)?.Tag is string days
             && int.TryParse(days, out var parsedDays) ? parsedDays : 30;
         try
@@ -87,25 +88,145 @@ public sealed partial class OptionsPage : Page
                 ShowConnectionsCard = showConnectionsCard,
                 ShowBlockedTrafficCard = showBlockedTrafficCard,
                 CollectConnectionHistory = collectConnectionHistory,
-                ConnectionHistoryRetentionDays = retentionDays
+                CollectConnectionHistoryInTray = collectInTray,
+                ConnectionHistoryRetentionDays = retentionDays,
+                NotifyFirstObservedActivity = notifyFirstObserved
             });
+            OptionsStatus.IsOpen = false;
+        }
+        catch (Exception ex)
+        {
+            if (_savedHistoryOptions is { } saved)
+            {
+                _isLoading = true;
+                ShowHistorySettings(saved);
+                _isLoading = false;
+            }
+            OptionsStatus.IsOpen = true;
+            OptionsStatus.Severity = InfoBarSeverity.Error;
+            OptionsStatus.Title = "Could not save options";
+            OptionsStatus.Message = $"The new collection settings were not applied. {ex.Message}";
+        }
+    }
+
+    private async Task<ModernTinyWallOptions> SaveOptionsAndConfigureHistoryAsync(Func<ModernTinyWallOptions, ModernTinyWallOptions> update)
+    {
+        await _optionsService.UpdateAsync(update);
+        var options = await _optionsService.LoadAsync();
+        App.Services.GetRequiredService<ConnectionHistoryService>().Configure(options);
+        App.Services.GetRequiredService<FirstObservedNotificationQueue>().Configure(options, DateTimeOffset.Now);
+        _savedHistoryOptions = options;
+        ShowFirstObservedSnooze();
+        return options;
+    }
+
+    private void ShowFirstObservedSnooze()
+    {
+        var until = App.Services.GetRequiredService<FirstObservedNotificationQueue>().GetSnoozedUntil(DateTimeOffset.Now);
+        FirstObservedSnoozeStatus.Text = until is { } snoozed
+            ? $"First observed notifications are snoozed until {snoozed.ToLocalTime():g}. Applications observed meanwhile are listed in Activity history but not announced later."
+            : string.Empty;
+        ResumeFirstObservedButton.IsEnabled = until is not null;
+    }
+
+    private async void SnoozeFirstObserved_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(DateTimeOffset.Now.AddHours(1));
+
+    private async void SnoozeFirstObservedLong_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(DateTimeOffset.Now.AddHours(8));
+
+    private async void ResumeFirstObserved_Click(object sender, RoutedEventArgs e) =>
+        await SetFirstObservedSnoozeAsync(null);
+
+    private async Task SetFirstObservedSnoozeAsync(DateTimeOffset? until)
+    {
+        try
+        {
+            await SaveOptionsAndConfigureHistoryAsync(options => options with { FirstObservedNotificationsSnoozedUntil = until });
             OptionsStatus.IsOpen = false;
         }
         catch (Exception ex)
         {
             OptionsStatus.IsOpen = true;
             OptionsStatus.Severity = InfoBarSeverity.Error;
-            OptionsStatus.Title = "Could not save options";
+            OptionsStatus.Title = "Could not change notification snooze";
             OptionsStatus.Message = ex.Message;
         }
     }
 
-    private async Task SaveOptionsAndConfigureHistoryAsync(Func<ModernTinyWallOptions, ModernTinyWallOptions> update)
+    private void ShowHistorySettings(ModernTinyWallOptions options)
     {
-        await _optionsService.UpdateAsync(update);
-        var options = await _optionsService.LoadAsync();
-        App.Services.GetRequiredService<ConnectionHistoryService>()
-            .Configure(options.CollectConnectionHistory, options.ConnectionHistoryRetentionDays);
+        CollectHistorySwitch.IsOn = options.CollectConnectionHistory;
+        CollectHistoryInTraySwitch.IsOn = options.CollectConnectionHistoryInTray;
+        CollectHistoryInTraySwitch.IsEnabled = options.CollectConnectionHistory;
+        NotifyFirstObservedSwitch.IsOn = options.NotifyFirstObservedActivity;
+        NotifyFirstObservedSwitch.IsEnabled = options.CollectConnectionHistory;
+        HistoryRetentionBox.SelectedIndex = options.ConnectionHistoryRetentionDays switch
+        {
+            <= 7 => 0,
+            <= 30 => 1,
+            _ => 2
+        };
+    }
+
+    private void ShowHistoryExclusions(ModernTinyWallOptions options) =>
+        HistoryExclusionList.ItemsSource = ConnectionHistoryService.NormaliseExclusions(options.ConnectionHistoryExcludedPaths);
+
+    private void BrowseHistoryExclusion_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWindow is { } window &&
+            FilePickerService.PickExecutable(WindowNative.GetWindowHandle(window), "Choose an executable to exclude") is { } path)
+            ExcludedPathBox.Text = path;
+    }
+
+    private async void AddHistoryExclusion_Click(object sender, RoutedEventArgs e)
+    {
+        if (ConnectionHistoryService.NormaliseExecutablePath(ExcludedPathBox.Text) is not { } path)
+        {
+            ShowExclusionError("Enter a full executable path, such as C:\\Apps\\Example.exe.");
+            return;
+        }
+        if (await UpdateExclusionsAsync(paths => [.. paths, path]))
+            ExcludedPathBox.Text = string.Empty;
+    }
+
+    private async void RemoveHistoryExclusion_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryExclusionList.SelectedItem is not string path)
+        {
+            ShowExclusionError("Select an executable path to remove.");
+            return;
+        }
+        await UpdateExclusionsAsync(paths => paths.Where(entry =>
+            !string.Equals(entry, path, StringComparison.OrdinalIgnoreCase)).ToArray());
+    }
+
+    private async Task<bool> UpdateExclusionsAsync(Func<string[], string[]> update)
+    {
+        try
+        {
+            var options = await SaveOptionsAndConfigureHistoryAsync(options => options with
+            {
+                ConnectionHistoryExcludedPaths = ConnectionHistoryService.NormaliseExclusions(
+                    update(ConnectionHistoryService.NormaliseExclusions(options.ConnectionHistoryExcludedPaths)))
+            });
+            ShowHistoryExclusions(options);
+            OptionsStatus.IsOpen = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowExclusionError(ex.Message);
+            return false;
+        }
+    }
+
+    private void ShowExclusionError(string message)
+    {
+        OptionsStatus.Severity = InfoBarSeverity.Error;
+        OptionsStatus.Title = "Could not update history exclusions";
+        OptionsStatus.Message = message;
+        OptionsStatus.IsOpen = true;
     }
 
     private async void HistoryRetention_SelectionChanged(object sender, SelectionChangedEventArgs e)

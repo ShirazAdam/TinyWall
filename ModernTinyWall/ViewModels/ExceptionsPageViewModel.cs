@@ -31,6 +31,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
     private string _healthSummary = "Load exceptions to review rule health.";
     private string _tagFilter = string.Empty;
     private IReadOnlyDictionary<Guid, string> _ruleTags = new Dictionary<Guid, string>();
+    private readonly IRuleTargetFileSystem _fileSystem;
+    private IReadOnlyDictionary<string, RuleTargetCheck> _targetChecks = new Dictionary<string, RuleTargetCheck>();
+    private RuleTargetStatus? _targetFilter;
 
     public ExceptionsPageViewModel()
         : this(App.Services.GetRequiredService<ITinyWallExceptionStore>())
@@ -43,9 +46,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddServiceExceptionAsync(executablePath, serviceName);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -59,9 +62,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddPackageExceptionAsync(packageSid, displayName, publisherId, publisher);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -75,9 +78,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddExecutableExceptionsAsync(executablePath);
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -85,11 +88,12 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         }
     }
 
-    internal ExceptionsPageViewModel(ITinyWallExceptionStore exceptionStore)
+    internal ExceptionsPageViewModel(ITinyWallExceptionStore exceptionStore, IRuleTargetFileSystem? fileSystem = null)
     {
         ArgumentNullException.ThrowIfNull(exceptionStore);
 
         _exceptionStore = exceptionStore;
+        _fileSystem = fileSystem ?? RuleTargetFileSystem.Instance;
         _refreshCommand = new AsyncRelayCommand(RefreshAsync, CanRunCommand);
         _clearCommand = new AsyncRelayCommand(ClearAsync, CanRunCommand);
     }
@@ -187,6 +191,7 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         {
             var rows = await _exceptionStore.GetExceptionsAsync(new ExceptionQuery(searchText));
             _ruleTags = (await _optionsService.LoadAsync()).RuleTags;
+            _targetChecks = await Task.Run(() => CheckTargets(rows));
             _allExceptions = rows.Select(ExceptionRowViewModel.FromModel).ToArray();
             SelectedException = null;
             ApplyFilters();
@@ -204,6 +209,26 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         }
     }
 
+    public void SetTargetFilter(RuleTargetStatus? status)
+    {
+        _targetFilter = status;
+        ApplyFilters();
+    }
+
+    public IReadOnlyList<ExceptionRowViewModel> GetTargetReview() =>
+        _allExceptions.Select(WithTarget)
+            .Where(row => row.TargetStatus is RuleTargetStatus.NotFound or RuleTargetStatus.CannotVerify)
+            .OrderBy(row => row.TargetStatus).ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+
+    private Dictionary<string, RuleTargetCheck> CheckTargets(IEnumerable<ExceptionRow> rows) =>
+        rows.Select(row => row.IconPath).Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(path => path, path => RuleTargetAnalyzer.Check(path, _fileSystem), StringComparer.OrdinalIgnoreCase);
+
+    private ExceptionRowViewModel WithTarget(ExceptionRowViewModel row) =>
+        _targetChecks.TryGetValue(row.IconPath, out var check)
+            ? row with { TargetStatus = check.Status, TargetReason = check.Reason }
+            : row;
+
     private void ApplyFilters()
     {
         var cutoff = _ageDaysFilter == 0 ? (DateTime?)null : DateTime.Now.AddDays(-_ageDaysFilter);
@@ -212,19 +237,34 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var reviewed = _allExceptions.Select(row => row with
+        var reviewed = _allExceptions.Select(WithTarget).Select(row => row with
         {
             Tags = _ruleTags.TryGetValue(row.Id, out var tags) ? tags : string.Empty,
-            ReviewFinding = ExceptionHealthAnalyzer.GetFinding(
-                new ExceptionRow(row.Id, row.Name, row.SubjectType, row.Details, row.Policy, row.Created),
-                duplicateSubjects.Contains($"{row.SubjectType}\0{row.Details}"))
+            ReviewFinding = string.Join(" ", new[]
+            {
+                row.TargetStatus switch
+                {
+                    RuleTargetStatus.NotFound => row.TargetReason,
+                    RuleTargetStatus.CannotVerify => $"Target not verified: {row.TargetReason}",
+                    _ => string.Empty
+                },
+                ExceptionHealthAnalyzer.GetFinding(
+                    new ExceptionRow(row.Id, row.Name, row.SubjectType, row.Details, row.Policy, row.Created),
+                    duplicateSubjects.Contains($"{row.SubjectType}\0{row.Details}"))
+            }.Where(finding => finding.Length > 0))
         }).ToArray();
         var findingsCount = reviewed.Count(row => row.ReviewFinding.Length > 0);
-        HealthSummary = ExceptionHealthAnalyzer.CreateSummary(findingsCount);
+        var targetSummary = RuleTargetAnalyzer.DescribeSummary(
+            reviewed.Count(row => row.TargetStatus == RuleTargetStatus.NotFound),
+            reviewed.Count(row => row.TargetStatus == RuleTargetStatus.CannotVerify));
+        HealthSummary = targetSummary.Length == 0
+            ? ExceptionHealthAnalyzer.CreateSummary(findingsCount)
+            : $"{ExceptionHealthAnalyzer.CreateSummary(findingsCount)} {targetSummary}";
 
         var matching = reviewed.Where(row =>
             (_subjectTypeFilter == "All types" || row.SubjectType == _subjectTypeFilter) &&
             MatchesPolicy(row.Policy, _policyFilter) &&
+            (_targetFilter is null || row.TargetStatus == _targetFilter) &&
             (_tagFilter.Length == 0 || row.Tags.Contains(_tagFilter, StringComparison.CurrentCultureIgnoreCase)) &&
             (cutoff is null || (DateTime.TryParseExact(row.Created, "yyyy/MM/dd HH:mm",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var created) && created >= cutoff)));
@@ -270,9 +310,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.AddExceptionAsync(new ExceptionEditRequest(subjectType, name, details, policy, remoteTcpPorts, localTcpPorts, remoteUdpPorts, localUdpPorts));
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -292,9 +332,9 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.UpdateExceptionAsync(SelectedException.Id, new ExceptionEditRequest(subjectType, name, details, policy, remoteTcpPorts, localTcpPorts, remoteUdpPorts, localUdpPorts));
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
@@ -324,14 +364,74 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
         try
         {
             var result = await _exceptionStore.RemoveAllExceptionsAsync();
-            StatusMessage = result.Message;
             if (result.Success)
                 await RefreshAsync(SearchText);
+            StatusMessage = result.Message;
         }
         finally
         {
             IsRefreshing = false;
         }
+    }
+
+    public async Task<string> ExportRuleBackupAsync(IReadOnlyCollection<Guid> ids, string filePath)
+    {
+        IsRefreshing = true;
+        try
+        {
+            var result = await _exceptionStore.ExportRuleBackupAsync(ids, _ruleTags, filePath);
+            StatusMessage = result.Message;
+            return result.Message;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not back up rules: {ex.Message}";
+            return StatusMessage;
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+    }
+
+    public async Task<string> ApplyRuleImportAsync(RuleImportPreview preview, bool replaceConflicts)
+    {
+        IsRefreshing = true;
+        string message;
+        try
+        {
+            var result = await _exceptionStore.ApplyRuleImportAsync(preview, replaceConflicts);
+            message = result.Message;
+            if (result.Tags.Count > 0)
+            {
+                try
+                {
+                    await _optionsService.UpdateAsync(options =>
+                    {
+                        var updated = new Dictionary<Guid, string>(options.RuleTags);
+                        foreach (var (id, tags) in result.Tags)
+                            updated[id] = tags;
+                        return options with { RuleTags = updated };
+                    });
+                }
+                catch (Exception ex)
+                {
+                    message += $" Rule tags could not be saved on this PC: {ex.Message}";
+                }
+            }
+            if (result.Success)
+                await RefreshAsync(SearchText);
+        }
+        catch (Exception ex)
+        {
+            message = $"Could not import rules: {ex.Message}";
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
+        StatusMessage = message;
+        return message;
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -354,7 +454,8 @@ internal sealed class ExceptionsPageViewModel : INotifyPropertyChanged
     }
 }
 
-internal sealed record ExceptionRowViewModel(Guid Id, string Name, string SubjectType, string Details, string Policy, string Created, string IconPath, string PackageFamilyName, string Duration, string ReviewFinding = "", string Tags = "")
+internal sealed record ExceptionRowViewModel(Guid Id, string Name, string SubjectType, string Details, string Policy, string Created, string IconPath, string PackageFamilyName, string Duration, string ReviewFinding = "", string Tags = "",
+    RuleTargetStatus TargetStatus = RuleTargetStatus.NotChecked, string TargetReason = "")
 {
     public string PolicyScope
     {
