@@ -10,7 +10,7 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.16**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.17**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
@@ -34,6 +34,7 @@ Modern TinyWall is **4.8.16**; legacy TinyWall and the versioned shared librarie
 - **Local rule organisation:** add and filter local tags, or select and remove several exceptions in one confirmed service update.
 - **Selective rule backup:** back up selected exceptions to a Modern TinyWall rule backup and import one after previewing additions, conflicts and skipped or invalid entries.
 - **Connection context:** the blocked prompt checks the executable's embedded signature using Windows trust and cached revocation information; connection details show local address classifications without external lookups.
+- **Domain and blocklist insights:** Settings reports the saved hosts and malware port list settings separately from unsaved edits. Blocked Connection details distinguish the observed block from current settings and unknown attribution.
 - **History insights:** view the sampled observations for one application or a digest of stored blocked-connection records by application.
 - **First observed activity notifications:** optionally receive grouped tray notifications when an application's executable path is first observed in the retained activity history. These are not security verdicts, can be snoozed, and are reviewable from Activity history.
 - **Application change notifications:** optionally get a tray notification when an executable that has an application exception is observed with a different file than before. Publisher-signed updates are reported as routine; anything that cannot be verified is shown as unable to verify. Not a malware verdict, and rules are never changed.
@@ -320,6 +321,10 @@ History begins when collection starts, not at midnight or retroactively. Service
 Launch the built modern client with `--preview-theme=light` or `--preview-theme=dark`, optionally adding `--preview-reduced-motion`, `--preview-size=1024x768` and `--preview-blocked-connection`. The blocked-connection preview uses the current application and a documentation-only destination; every choice closes the dialogue without saving a firewall rule. Overrides apply only to that process and are not saved or applied to Windows. The size is in physical pixels, limited to the monitor's work area; it does not simulate DPI scaling. Reduced motion disables application-added fades, hover lift and animated scrolling; native controls still follow Windows settings. A real Windows contrast theme takes precedence.
 
 Modern TinyWall can export the currently filtered and sorted Data usage table to CSV. The Exceptions page provides type, policy and creation-age filters, with policy-scope explanations in each row's tooltip. Connection details show the selected live connection and exact-path matching application exceptions; these matches do not guarantee the effective firewall outcome. Overview summary cards can be shown or hidden in Options. The Overview's Troubleshoot button offers safe diagnostic guidance and does not change firewall settings.
+
+In **Settings → Blocklist insights**, the saved machine-wide settings come from the TinyWall service. Both lists are gated by the master switch. The hosts list uses the Windows hosts file for name resolution; malware port rules come from TinyWall's application database. The service may also report entries from an update descriptor already in memory. Those entries do not establish which lists are installed, which filters are loaded or when the lists were last updated.
+
+For an observed block, **Connection details → Domain and blocklist evidence** shows the read-only limits of the record alongside the settings read at review time. Neither the record nor the service settings identify the deciding filter or the connection's hostname. The hosts list is not a per-application domain rule, and the existing application rule API does not expose a hostname condition. Reliable per-application domain enforcement is therefore deferred. Insights do not query DNS, fetch updates, collect new data in the background or change protection.
 
 Settings uses fixed controls that appear immediately, with only configurable special profiles generated dynamically. Values are prefetched at startup and the page is retained in memory, so returning to it does not wait for another service request or discard unsaved edits. Controls remain read-only until values are available, and subsequent reads update them in place. Apply and successful imports reload the values; Cancel discards edits and reloads from the service, including when retrying an unavailable service or checking for changes made elsewhere.
 

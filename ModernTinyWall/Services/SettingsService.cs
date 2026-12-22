@@ -25,22 +25,32 @@ internal sealed class SettingsService : ISettingsService
 
     private readonly Controller _controller = new("TinyWallController");
 
-    public Task<IReadOnlyList<SettingsSection>> GetSettingsSectionsAsync(CancellationToken cancellationToken = default)
+    public Task<SettingsSnapshot> GetSettingsSnapshotAsync(CancellationToken cancellationToken = default)
     {
-        return Task.Run<IReadOnlyList<SettingsSection>>(() =>
+        return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var changeset = Guid.Empty;
-            var response = _controller.GetServerConfig(out var serviceConfig, out _, ref changeset);
-            if (response != MessageType.GET_SETTINGS || serviceConfig is null)
-            {
-                return CreateFallbackSections();
-            }
-
-            var controllerSettings = ControllerSettings.Load();
-            return CreateSections(serviceConfig, controllerSettings);
+            var (response, config, state) = ReadServiceSettings();
+            var insights = BlocklistInsights.FromService(response, config, state);
+            var sections = response == MessageType.GET_SETTINGS && config?.Blocklists is not null
+                ? CreateSections(config, ControllerSettings.Load())
+                : CreateFallbackSections();
+            return new SettingsSnapshot(sections, insights);
         }, cancellationToken);
+    }
+
+    internal Task<BlocklistInsights> GetBlocklistInsightsAsync() => Task.Run(() =>
+    {
+        var (response, config, state) = ReadServiceSettings();
+        return BlocklistInsights.FromService(response, config, state);
+    });
+
+    private (MessageType Response, ServerConfiguration? Config, ServerState? State) ReadServiceSettings()
+    {
+        var changeset = Guid.Empty;
+        var response = _controller.GetServerConfig(out var config, out var state, ref changeset);
+        return (response, config, state);
     }
 
     public Task<SettingsApplyResult> ApplySettingsAsync(IReadOnlyList<SettingsSection> sections, CancellationToken cancellationToken = default)

@@ -530,6 +530,8 @@ public sealed partial class MainWindow
             Debug.WriteLine($"Could not read exceptions for blocked connection: {ex}");
             explanationText.Text = "Current exceptions are unavailable. The effective firewall rule and reason are unknown.";
         }
+        if (!isPending)
+            explanationText.Text += $"\n\n{BlocklistInsights.ObservedBlockLimits}";
         Grid.SetColumn(text, 1);
         applicationDetails.Children.Add(text);
 
