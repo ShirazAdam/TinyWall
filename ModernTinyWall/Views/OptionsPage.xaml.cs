@@ -76,6 +76,8 @@ public sealed partial class OptionsPage : Page
         CollectHistoryInTraySwitch.IsEnabled = collectConnectionHistory;
         var notifyFirstObserved = NotifyFirstObservedSwitch.IsOn;
         NotifyFirstObservedSwitch.IsEnabled = collectConnectionHistory;
+        var notifyApplicationChanges = NotifyApplicationChangesSwitch.IsOn;
+        NotifyApplicationChangesSwitch.IsEnabled = collectConnectionHistory;
         var retentionDays = (HistoryRetentionBox.SelectedItem as ComboBoxItem)?.Tag is string days
             && int.TryParse(days, out var parsedDays) ? parsedDays : 30;
         try
@@ -90,7 +92,8 @@ public sealed partial class OptionsPage : Page
                 CollectConnectionHistory = collectConnectionHistory,
                 CollectConnectionHistoryInTray = collectInTray,
                 ConnectionHistoryRetentionDays = retentionDays,
-                NotifyFirstObservedActivity = notifyFirstObserved
+                NotifyFirstObservedActivity = notifyFirstObserved,
+                NotifyApplicationChanges = notifyApplicationChanges
             });
             OptionsStatus.IsOpen = false;
         }
@@ -115,6 +118,7 @@ public sealed partial class OptionsPage : Page
         var options = await _optionsService.LoadAsync();
         App.Services.GetRequiredService<ConnectionHistoryService>().Configure(options);
         App.Services.GetRequiredService<FirstObservedNotificationQueue>().Configure(options, DateTimeOffset.Now);
+        App.Services.GetRequiredService<ApplicationChangeMonitor>().Configure(options);
         _savedHistoryOptions = options;
         ShowFirstObservedSnooze();
         return options;
@@ -124,7 +128,7 @@ public sealed partial class OptionsPage : Page
     {
         var until = App.Services.GetRequiredService<FirstObservedNotificationQueue>().GetSnoozedUntil(DateTimeOffset.Now);
         FirstObservedSnoozeStatus.Text = until is { } snoozed
-            ? $"First observed notifications are snoozed until {snoozed.ToLocalTime():g}. Applications observed meanwhile are listed in Activity history but not announced later."
+            ? $"Activity notifications (first observed and application changes) are snoozed until {snoozed.ToLocalTime():g}. Applications observed meanwhile are listed in Activity history or on the Application changes page but not announced later."
             : string.Empty;
         ResumeFirstObservedButton.IsEnabled = until is not null;
     }
@@ -161,6 +165,8 @@ public sealed partial class OptionsPage : Page
         CollectHistoryInTraySwitch.IsEnabled = options.CollectConnectionHistory;
         NotifyFirstObservedSwitch.IsOn = options.NotifyFirstObservedActivity;
         NotifyFirstObservedSwitch.IsEnabled = options.CollectConnectionHistory;
+        NotifyApplicationChangesSwitch.IsOn = options.NotifyApplicationChanges;
+        NotifyApplicationChangesSwitch.IsEnabled = options.CollectConnectionHistory;
         HistoryRetentionBox.SelectedIndex = options.ConnectionHistoryRetentionDays switch
         {
             <= 7 => 0,
