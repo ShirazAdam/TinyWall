@@ -66,6 +66,9 @@
             <NavigationViewItem Content="Network profiles" Tag="NetworkProfiles" Margin="12,4">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE968;" /></NavigationViewItem.Icon>
             </NavigationViewItem>
+            <NavigationViewItem Content="WSL and Hyper-V" Tag="WslCoverage" Margin="12,4">
+                <NavigationViewItem.Icon><FontIcon Glyph="&#xE756;" /></NavigationViewItem.Icon>
+            </NavigationViewItem>
             <NavigationViewItem Content="Processes" Tag="Processes" Margin="12,4">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE737;" /></NavigationViewItem.Icon>
             </NavigationViewItem>
