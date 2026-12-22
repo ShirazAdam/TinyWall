@@ -16,6 +16,7 @@ namespace ModernTinyWall.Views;
 public sealed partial class ConnectionsPage : Page
 {
     private readonly IDialogueService _dialogueService = new DialogueService();
+    private readonly SettingsService _settingsService = new();
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     internal ConnectionsPageViewModel ViewModel { get; } = new();
 
@@ -102,6 +103,35 @@ public sealed partial class ConnectionsPage : Page
         AddDetail(content, "Local endpoint", $"{connection.LocalAddress}:{connection.LocalPort}");
         AddDetail(content, "Remote endpoint", $"{connection.RemoteAddress}:{connection.RemotePort}");
         AddDetail(content, "Remote address context", EndpointContext.Describe(connection.RemoteAddress));
+        var isBlocked = connection.State == "Blocked";
+        if (isBlocked)
+        {
+            var evidence = new StackPanel { Spacing = 8 };
+            evidence.Children.Add(new TextBlock { Text = BlocklistInsights.ObservedBlockLimits, TextWrapping = TextWrapping.Wrap });
+            evidence.Children.Add(new TextBlock
+            {
+                Text = "Saved settings are current readings, not evidence that either list caused this block.",
+                TextWrapping = TextWrapping.Wrap
+            });
+            var configuration = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            evidence.Children.Add(configuration);
+            var insights = new Expander
+            {
+                Header = "Domain and blocklist evidence",
+                Content = evidence,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            insights.Expanding += async (_, _) =>
+            {
+                if (configuration.Text.Length != 0)
+                    return;
+
+                configuration.Text = "Reading saved blocklist settings...";
+                configuration.Text = await ReadBlocklistConfigurationAsync();
+            };
+            content.Children.Add(insights);
+        }
         content.Children.Add(new TextBlock
         {
             Text = "Matching application exceptions",
@@ -147,7 +177,9 @@ public sealed partial class ConnectionsPage : Page
 
         content.Children.Add(new TextBlock
         {
-            Text = "This is a live connection snapshot. A matching exception does not guarantee the effective outcome; other firewall rules may apply.",
+            Text = isBlocked
+                ? "This is a recorded block. Matching current exceptions do not establish which rule decided it."
+                : "This is a live connection snapshot. A matching exception does not guarantee the effective outcome; other firewall rules may apply.",
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0)
         });
@@ -159,6 +191,24 @@ public sealed partial class ConnectionsPage : Page
             CloseButtonText = "Close"
         };
         _ = dialog.ShowAsync();
+    }
+
+    private async Task<string> ReadBlocklistConfigurationAsync()
+    {
+        try
+        {
+            var insights = await _settingsService.GetBlocklistInsightsAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            return insights.Configuration;
+        }
+        catch (TimeoutException)
+        {
+            return "Saved blocklist settings could not be read in time.";
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Could not read blocklist settings: {ex}");
+            return BlocklistInsights.Unavailable.Configuration;
+        }
     }
 
     private static void AddDetail(Panel panel, string label, string value)

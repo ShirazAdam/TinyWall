@@ -43,6 +43,7 @@
     <Compile Include="..\ModernTinyWall\Services\FirewallPromptBacklog.cs" Link="FirewallPromptBacklog.cs" />
     <Compile Include="..\ModernTinyWall\Services\FirewallPromptInbox.cs" Link="FirewallPromptInbox.cs" />
     <Compile Include="..\ModernTinyWall\Models\SettingsSection.cs" Link="SettingsSection.cs" />
+    <Compile Include="..\ModernTinyWall\Models\BlocklistInsights.cs" Link="BlocklistInsights.cs" />
     <Compile Include="..\ModernTinyWall\Models\ExceptionHealthAnalyzer.cs" Link="ExceptionHealthAnalyzer.cs" />
     <Compile Include="..\ModernTinyWall\Models\RuleTargetAnalyzer.cs" Link="RuleTargetAnalyzer.cs" />
     <Compile Include="..\ModernTinyWall\Models\ConnectionHistorySummary.cs" Link="ConnectionHistorySummary.cs" />
