@@ -35,6 +35,7 @@ public partial class App : Application
         services.AddSingleton<IConnectionsService, ConnectionsService>();
         services.AddSingleton<ConnectionHistoryService>();
         services.AddSingleton<FirstObservedNotificationQueue>();
+        services.AddSingleton(sp => new ApplicationChangeMonitor(sp.GetRequiredService<ITinyWallExceptionStore>()));
         services.AddSingleton<DataUsageBudgetMonitor>();
         services.AddSingleton(sp => new ConnectivityRepairService(
             sp.GetRequiredService<ConnectionHistoryService>(),

@@ -153,7 +153,9 @@ public sealed partial class ConnectionHistoryPage : Page
             var optionsService = new OptionsService();
             var until = DateTimeOffset.Now + duration;
             await optionsService.UpdateAsync(options => options with { FirstObservedNotificationsSnoozedUntil = until });
-            _firstObservedQueue.Configure(await optionsService.LoadAsync(), DateTimeOffset.Now);
+            var reloaded = await optionsService.LoadAsync();
+            _firstObservedQueue.Configure(reloaded, DateTimeOffset.Now);
+            App.Services.GetRequiredService<ApplicationChangeMonitor>().Configure(reloaded);
             ViewModel.SetStatus($"First observed notifications snoozed until {until:t}.");
         }
         catch (Exception ex)

@@ -55,6 +55,8 @@ internal sealed class ConnectionHistoryService
 
     public event Action? CoverageChanged;
     public event Action<IReadOnlyList<FirstObservedActivity>>? ActivityFirstObserved;
+    /// <summary>Raised after each saved sample with the distinct normalised executable paths it observed.</summary>
+    public event Action<IReadOnlyList<string>>? ActivityObserved;
     public event Action? HistoryCleared;
 
     public void Configure(ModernTinyWallOptions options)
@@ -259,6 +261,9 @@ internal sealed class ConnectionHistoryService
                         ActivityFirstObserved?.Invoke(gapPossible
                             ? firstObserved.Select(activity => activity with { CoverageGapPossible = true }).ToArray()
                             : firstObserved);
+                    if (ActivityObserved is { } observed && !cancellationToken.IsCancellationRequested)
+                        observed(snapshot.Rows.Select(row => NormaliseExecutablePath(row.ExecutablePath)).OfType<string>()
+                            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
