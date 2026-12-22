@@ -1,0 +1,45 @@
+<Page
+    x:Class="ModernTinyWall.Views.ApplicationChangesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:ModernTinyWall.Models">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="32" Spacing="20">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Application changes" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="Review executables with application exceptions whose file has changed since Modern TinyWall last kept its identity. A change is compared using the embedded signature that Windows trusts and the file's SHA-256 hash. A publisher-signed update is routine; anything Modern TinyWall cannot verify is shown as unable to verify. This is not a malware verdict, and firewall rules are never changed here." />
+            </StackPanel>
+
+            <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="False" Severity="Informational"
+                     AutomationProperties.LiveSetting="Polite" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Refresh" Click="Refresh_Click" />
+                <Button x:Name="MarkReviewedButton" Content="Mark as reviewed" Click="MarkReviewed_Click" IsEnabled="False"
+                        ToolTipService.ToolTip="Accept the current file as the known identity for this path. Firewall rules are not changed." />
+                <Button Content="Open application exceptions" Click="OpenExceptions_Click" />
+                <Button Content="Options" Click="OpenOptions_Click" />
+                <Button Content="Clear kept identities..." Click="Clear_Click" />
+            </StackPanel>
+
+            <ListView x:Name="ChangesList" SelectionMode="Single" SelectionChanged="ChangesList_SelectionChanged"
+                      AutomationProperties.Name="Applications with exceptions">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ApplicationChangeRow">
+                        <StackPanel Spacing="4" Padding="0,8">
+                            <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind Details, Mode=OneTime}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                       Foreground="{ThemeResource ModernMutedBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="EmptyText" TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" Visibility="Collapsed"
+                       Text="No identities are kept yet. Once enabled, an application's identity is kept the first time connection history observes it with an exception; later changes are listed here." />
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                       Text="The check describes the file on disk at its path when it was observed, opened so that it could not change while it was read; a process that was already running may still be using the earlier file. Paths that lead elsewhere through a link are not compared. Kept identities are pruned when no exception names the path any more, limited to 200, and stored only on this PC." />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

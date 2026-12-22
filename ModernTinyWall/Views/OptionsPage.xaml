@@ -60,6 +60,11 @@
                     <Button x:Name="ResumeFirstObservedButton" Content="Resume" Click="ResumeFirstObserved_Click" />
                 </StackPanel>
                 <TextBlock x:Name="FirstObservedSnoozeStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                <ToggleSwitch x:Name="NotifyApplicationChangesSwitch" Header="Notify when an application with an exception changes"
+                              OffContent="Off" OnContent="Compare signatures and hashes when an application with an exception is observed"
+                              IsEnabled="False" Toggled="OptionsSwitch_Toggled" />
+                <TextBlock Text="When connection history observes an executable that has an application exception, Modern TinyWall compares the file's embedded signature and SHA-256 hash with those it kept for that path, on this PC only. A publisher-signed update is reported for review, not as suspicious; a file it cannot verify is shown as unable to verify. This is not a malware verdict, firewall rules are never changed, and the activity notification snooze and excluded applications above also apply. Review or clear the kept identities on the Application changes page."
+                           TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />
                 <TextBlock Text="Excluded applications" Style="{StaticResource SectionTitleStyle}" />
                 <TextBlock Text="Exclusions match the exact full executable path, ignoring case. With exclusions set, observations without a known executable path are also skipped. Existing records are not removed."
                            TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}" />
