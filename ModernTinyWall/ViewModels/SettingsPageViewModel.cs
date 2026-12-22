@@ -24,6 +24,7 @@ internal sealed class SettingsPageViewModel : INotifyPropertyChanged
     private bool _hasLoaded;
     private Task? _loadTask;
     private string _statusMessage = "Settings ready.";
+    private string _blocklistCoverage = "Saved blocklist settings have not been read.";
 
     internal SettingsPageViewModel(ISettingsService settingsService, IMaintenanceService maintenanceService,
         IReadOnlyList<SettingsSection> initialSections)
@@ -50,6 +51,20 @@ internal sealed class SettingsPageViewModel : INotifyPropertyChanged
     public SettingsItem EnableBlocklists => _fixedItems[SettingsService.EnableBlocklistsKey];
     public SettingsItem HostsBlocklist => _fixedItems[SettingsService.EnableHostsBlocklistKey];
     public SettingsItem PortBlocklist => _fixedItems[SettingsService.EnablePortBlocklistKey];
+    public string BlocklistCoverage
+    {
+        get => _blocklistCoverage;
+        private set
+        {
+            if (_blocklistCoverage == value)
+                return;
+
+            _blocklistCoverage = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string BlocklistCoverageLimits => BlocklistInsights.CoverageLimits;
     public SettingsItem AllowLocalSubnet => _fixedItems[SettingsService.AllowLocalSubnetKey];
     public SettingsItem ConfiguredExceptions => _fixedItems[SettingsService.ConfiguredExceptionsKey];
 
@@ -104,11 +119,12 @@ internal sealed class SettingsPageViewModel : INotifyPropertyChanged
     {
         IsLoading = true;
         StatusMessage = "Reading settings from the TinyWall service...";
+        BlocklistCoverage = "Reading saved blocklist settings from the TinyWall service...";
 
         try
         {
-            var sections = await _settingsService.GetSettingsSectionsAsync();
-            var items = sections.SelectMany(section => section.Items).ToDictionary(item => item.Key);
+            var snapshot = await _settingsService.GetSettingsSnapshotAsync();
+            var items = snapshot.Sections.SelectMany(section => section.Items).ToDictionary(item => item.Key);
             foreach (var item in _fixedItems.Values)
             {
                 if (items.TryGetValue(item.Key, out var loaded))
@@ -126,6 +142,7 @@ internal sealed class SettingsPageViewModel : INotifyPropertyChanged
             foreach (var item in items.Values.Where(item => item.Key.StartsWith(SettingsService.SpecialProfilePrefix, StringComparison.Ordinal)))
                 SpecialProfiles.Add(item);
 
+            BlocklistCoverage = snapshot.Blocklists.Coverage;
             StatusMessage = _fixedItems.Values.Any(item => item.IsEditable)
                 ? "Settings ready."
                 : "TinyWall service settings are unavailable. Select Cancel to retry.";
@@ -136,6 +153,7 @@ internal sealed class SettingsPageViewModel : INotifyPropertyChanged
                 item.IsEditable = false;
             ConfiguredExceptions.Description = "Service settings are unavailable.";
             SpecialProfiles.Clear();
+            BlocklistCoverage = BlocklistInsights.Unavailable.Configuration;
             StatusMessage = $"Could not load settings sections: {ex.Message}";
         }
         finally

@@ -119,6 +119,12 @@
                                   IsEnabled="{x:Bind ViewModel.PortBlocklist.IsEditable, Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind ViewModel.PortBlocklist.Name}" />
                 </Grid>
+                <Expander Header="Blocklist insights" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind ViewModel.BlocklistCoverage, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <TextBlock Text="{x:Bind ViewModel.BlocklistCoverageLimits}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Expander>
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel Spacing="4">
