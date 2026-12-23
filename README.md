@@ -51,6 +51,39 @@ Modern TinyWall is **4.8.18**; legacy TinyWall and the versioned shared librarie
 - **Configurable Overview and guidance:** choose which summary cards and traffic series to show, or open **Troubleshoot** for diagnostic guidance that does not change firewall settings.
 - **Persistent blocked-event counts:** the matching service records observed WFP drop events by local calendar day. The Overview tooltip explains collection coverage; these are not counts of unique connections.
 
+### Modern feature quick guides
+
+These steps use the Modern client. Firewall changes require the matching TinyWall service; legacy TinyWall and the versioned shared libraries remain at **4.8.0**.
+
+**Review or switch a network profile**
+
+1. Open **Network profiles** from the sidebar or **Ctrl+K**. Check **Windows networks** and **What TinyWall applies**; if the service is unavailable or locked, resolve that before trying to switch.
+2. Under **Switch profile**, select a stored profile and choose **Preview switch**. Read the allowances, restrictions and temporary rules that would be dropped. The preview is advisory: it does not establish effective rule precedence or guarantee that access will not widen.
+3. Choose **Switch profile...** only after reviewing the changes. A potential widening or uncertain result requires a separate acknowledgement. If settings change after the preview, refresh and review again.
+4. To create a profile, enter a name under **Create or delete a stored profile**, choose empty or a copy of the active profile's permanent rules and settings, then choose **Create profile...**. The new profile is not active. To reverse an eligible change, select it under **Profile change history**, choose **Review undo of selected change...**, and review the confirmation.
+
+**Optional automatic switching:** under **Network profiles → Automatic switching (optional)**, select profiles for the desired Windows categories, enable **Switch automatically when the network changes**, then choose **Save automatic switching...** and confirm. It is off by default and checks only while Modern is running, including in the notification area. A detected VPN, ambiguous or unknown network, unavailable service, or previewed widening or uncertainty prevents automatic switching. The preview is not a proof of effective filtering: notably, display-off blocking can replace allow rules' remote-address restrictions with the local subnet. Leave automatic switching off if you need a guaranteed no-widening decision. See [Network profiles](#network-profiles) for other limitations.
+
+**Review WSL and Hyper-V coverage**
+
+1. Open **WSL and Hyper-V** in the sidebar and choose **Refresh**.
+2. Read the status, source, timestamp, default actions and profile details. An unavailable or uncertain reading is not proof that protection is off.
+3. Use **Open Windows Security firewall**, **Hyper-V firewall help** or **WSL networking help** for further review. This page only reads settings: it neither tests traffic nor changes the separate Hyper-V firewall. Linux processes may not match TinyWall's Windows executable exceptions. See [WSL and Hyper-V firewall](#wsl-and-hyper-v-firewall-read-only).
+
+**Review application changes**
+
+1. In **Options → Connection history**, enable **Collect connection history**, then **Notify when an application with an exception changes**. Optionally enable **Keep collecting in the notification area**. Excluded applications are not checked.
+2. After an eligible executable is observed, open **Application changes** from the sidebar, command palette, tray menu or notification. The first reading establishes a baseline; later readings compare the current file at that path.
+3. Review a listed change before selecting **Mark as reviewed**. Use **Open application exceptions** to inspect rules separately or **Clear kept identities...** to remove the locally kept identities.
+
+The check uses a file hash and Windows' embedded-signature result, not a malware verdict. Unreadable or unverifiable files are reported as such, catalogue-only signatures are not checked, and a running process may still use an earlier file. Firewall rules are not changed.
+
+**Inspect domain and blocklist evidence**
+
+1. Open **Settings** and expand **Blocklist insights** to read the service's saved machine-wide master, hosts and malware-port list settings. Unsaved edits are not the saved reading.
+2. In **Connections**, include **Blocked**, choose **Filter/Refresh**, right-click an observed blocked row and choose **Connection details**. Expand **Domain and blocklist evidence**.
+3. Treat this as context, not attribution: an observed IP address does not establish a hostname, the deciding filter or whether either blocklist caused the block. The insights do not determine effective rule precedence or provide per-application domain enforcement.
+
 ### Application views
 
 The **Processes** and **Services** views let you find running applications and Windows services by name or path. The **Packages** view lists discovered Microsoft Store packages and their publishers and security identifiers.
