@@ -3,6 +3,7 @@
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -42,6 +43,7 @@
     <Compile Include="..\ModernTinyWall\Services\FirewallPromptBacklog.cs" Link="FirewallPromptBacklog.cs" />
     <Compile Include="..\ModernTinyWall\Services\FirewallPromptInbox.cs" Link="FirewallPromptInbox.cs" />
     <Compile Include="..\ModernTinyWall\Models\SettingsSection.cs" Link="SettingsSection.cs" />
+    <Compile Include="..\ModernTinyWall\Models\BlocklistInsights.cs" Link="BlocklistInsights.cs" />
     <Compile Include="..\ModernTinyWall\Models\ExceptionHealthAnalyzer.cs" Link="ExceptionHealthAnalyzer.cs" />
     <Compile Include="..\ModernTinyWall\Models\RuleTargetAnalyzer.cs" Link="RuleTargetAnalyzer.cs" />
     <Compile Include="..\ModernTinyWall\Models\ConnectionHistorySummary.cs" Link="ConnectionHistorySummary.cs" />
@@ -68,5 +70,9 @@
     <Compile Include="..\ModernTinyWall\Services\NetworkProfileMonitor.cs" Link="NetworkProfileMonitor.cs" />
     <Compile Include="..\ModernTinyWall\Models\WslFirewallCoverage.cs" Link="WslFirewallCoverage.cs" />
     <Compile Include="..\ModernTinyWall\Services\WslCoverageReader.cs" Link="WslCoverageReader.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ApplicationChange.cs" Link="ApplicationChange.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ApplicationIdentityStore.cs" Link="ApplicationIdentityStore.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ApplicationIdentityReader.cs" Link="ApplicationIdentityReader.cs" />
+    <Compile Include="..\ModernTinyWall\Services\ApplicationChangeMonitor.cs" Link="ApplicationChangeMonitor.cs" />
   </ItemGroup>
 </Project>

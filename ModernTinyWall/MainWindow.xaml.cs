@@ -39,6 +39,7 @@ public sealed partial class MainWindow
     private readonly ITinyWallExceptionStore _exceptionStore = App.Services.GetRequiredService<ITinyWallExceptionStore>();
     private readonly ConnectionHistoryService _connectionHistoryService = App.Services.GetRequiredService<ConnectionHistoryService>();
     private readonly FirstObservedNotificationQueue _firstObservedQueue = App.Services.GetRequiredService<FirstObservedNotificationQueue>();
+    private readonly ApplicationChangeMonitor _applicationChangeMonitor = App.Services.GetRequiredService<ApplicationChangeMonitor>();
     private readonly DataUsageBudgetMonitor _dataUsageBudgetMonitor = App.Services.GetRequiredService<DataUsageBudgetMonitor>();
     private readonly NetworkProfileMonitor _networkProfileMonitor = App.Services.GetRequiredService<NetworkProfileMonitor>();
     private readonly GlobalHotkeyService _globalHotkeyService = new();
@@ -97,6 +98,8 @@ public sealed partial class MainWindow
         _trayIconService.Initialise(_windowHandle);
         _connectionHistoryService.ActivityFirstObserved += ConnectionHistoryService_ActivityFirstObserved;
         _connectionHistoryService.HistoryCleared += _firstObservedQueue.Clear;
+        _connectionHistoryService.ActivityObserved += ConnectionHistoryService_ActivityObserved;
+        _applicationChangeMonitor.NotificationReady += ApplicationChangeMonitor_NotificationReady;
         _dataUsageBudgetMonitor.BudgetsReached += DataUsageBudgetMonitor_BudgetsReached;
         _dataUsageBudgetMonitor.Start();
         _networkProfileMonitor.Notified += NetworkProfileMonitor_Notified;
@@ -250,6 +253,8 @@ public sealed partial class MainWindow
         _connectionHistoryService.Stop();
         _connectionHistoryService.ActivityFirstObserved -= ConnectionHistoryService_ActivityFirstObserved;
         _connectionHistoryService.HistoryCleared -= _firstObservedQueue.Clear;
+        _connectionHistoryService.ActivityObserved -= ConnectionHistoryService_ActivityObserved;
+        _applicationChangeMonitor.NotificationReady -= ApplicationChangeMonitor_NotificationReady;
         _dataUsageBudgetMonitor.Stop();
         _dataUsageBudgetMonitor.BudgetsReached -= DataUsageBudgetMonitor_BudgetsReached;
         _networkProfileMonitor.Stop();
@@ -525,6 +530,8 @@ public sealed partial class MainWindow
             Debug.WriteLine($"Could not read exceptions for blocked connection: {ex}");
             explanationText.Text = "Current exceptions are unavailable. The effective firewall rule and reason are unknown.";
         }
+        if (!isPending)
+            explanationText.Text += $"\n\n{BlocklistInsights.ObservedBlockLimits}";
         Grid.SetColumn(text, 1);
         applicationDetails.Children.Add(text);
 
@@ -812,6 +819,7 @@ public sealed partial class MainWindow
     {
         RefreshProtectionModeInBackground();
         ShowPendingFirstObservedNotification();
+        ShowPendingApplicationChangeNotification();
     }
 
     private void ConnectionHistoryService_ActivityFirstObserved(IReadOnlyList<FirstObservedActivity> activities)
@@ -833,6 +841,20 @@ public sealed partial class MainWindow
             if (!_isTerminating && !_trayIconService.ShowNotification(notification.Title, notification.Message, "networkProfiles"))
                 Debug.WriteLine("Could not show the network profile notification.");
         });
+
+    private void ConnectionHistoryService_ActivityObserved(IReadOnlyList<string> paths) =>
+        _ = _applicationChangeMonitor.ObserveAsync(paths);
+
+    private void ApplicationChangeMonitor_NotificationReady() =>
+        DispatcherQueue.TryEnqueue(ShowPendingApplicationChangeNotification);
+
+    private void ShowPendingApplicationChangeNotification()
+    {
+        if (_isTerminating || _applicationChangeMonitor.Notifications.TryTakeNotification(DateTimeOffset.Now) is not { } notification)
+            return;
+        if (!_trayIconService.ShowNotification(notification.Title, notification.Message, "applicationChanges"))
+            Debug.WriteLine("Could not show the application change notification.");
+    }
 
     private void ShowPendingFirstObservedNotification()
     {
@@ -947,6 +969,10 @@ public sealed partial class MainWindow
                 case "networkProfiles":
                     ShowPage(typeof(NetworkProfilesPage));
                     break;
+                case "applicationChanges":
+                    _applicationChangeMonitor.RequestReview();
+                    ShowPage(typeof(ApplicationChangesPage));
+                    break;
                 case "settings":
                     ShowPage(typeof(SettingsPage));
                     break;
@@ -1050,6 +1076,7 @@ public sealed partial class MainWindow
             "ConnectivityRepair" => typeof(ConnectivityRepairPage),
             "NetworkProfiles" => typeof(NetworkProfilesPage),
             "WslCoverage" => typeof(WslCoveragePage),
+            "ApplicationChanges" => typeof(ApplicationChangesPage),
             "Processes" => typeof(ProcessesPage),
             "Services" => typeof(ServicesPage),
             "Exceptions" => typeof(ExceptionsPage),
@@ -1067,6 +1094,7 @@ public sealed partial class MainWindow
             var options = await _optionsService.LoadAsync().ConfigureAwait(false);
             _connectionHistoryService.Configure(options);
             _firstObservedQueue.Configure(options, DateTimeOffset.Now);
+            _applicationChangeMonitor.Configure(options);
         }
         catch (Exception ex)
         {
@@ -1141,6 +1169,7 @@ public sealed partial class MainWindow
             new PaletteCommand("Connectivity repair", "Review observed blocks and preview a narrow rule", typeof(ConnectivityRepairPage)),
             new PaletteCommand("Network profiles", "See Windows networks and what TinyWall applies", typeof(NetworkProfilesPage)),
             new PaletteCommand("WSL and Hyper-V firewall", "See whether Windows' Hyper-V firewall covers WSL (read-only)", typeof(WslCoveragePage)),
+            new PaletteCommand("Application changes", "Review changed executables that have exceptions", typeof(ApplicationChangesPage)),
             new PaletteCommand("Processes", "Find running applications", typeof(ProcessesPage)),
             new PaletteCommand("Services", "Find Windows services", typeof(ServicesPage)),
             new PaletteCommand("Packages", "Find packaged applications", typeof(PackagesPage)),
@@ -1308,6 +1337,8 @@ public sealed partial class MainWindow
             _navigationFadeCancellation = null;
         }
     }
+
+    internal void OpenPage(Type pageType) => NavigateTo(pageType);
 
     private void ShowPage(Type pageType)
     {

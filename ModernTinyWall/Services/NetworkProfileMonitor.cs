@@ -11,8 +11,8 @@ internal sealed record NetworkProfileNotification(string Title, string Message);
 
 /// <summary>
 /// Opt-in automatic profile switching. When the network changes (and about once a minute) it checks the Windows network
-/// against the user's category mappings. It never widens access: a switch that would allow more traffic is only suggested,
-/// and ambiguous, unknown or VPN networks keep the current profile.
+/// against the user's category mappings. Switches identified as widening or uncertain are only suggested, and ambiguous,
+/// unknown or VPN networks keep the current profile. The preview does not establish effective firewall behaviour.
 /// </summary>
 internal sealed class NetworkProfileMonitor : IDisposable
 {
@@ -123,7 +123,7 @@ internal sealed class NetworkProfileMonitor : IDisposable
             return Once(key, new("Network profile unchanged", $"{decision.Message} Staying on \"{active}\": {preview.Failure}"));
         if (ready.Plan.Widens)
             return Once(key, new("Review network profile",
-                $"{decision.Message} Switching from \"{active}\" would allow more traffic, so it was not done automatically. Open Network profiles to review it."));
+                $"{decision.Message} Switching from \"{active}\" may allow more traffic or cannot be proven safe, so it was not done automatically. Open Network profiles to review it."));
 
         var result = await _service.ApplySwitchAsync(ready, wideningConfirmed: false, "Automatic switch", cancellationToken).ConfigureAwait(false);
         if (!result.Success)
@@ -131,7 +131,7 @@ internal sealed class NetworkProfileMonitor : IDisposable
         _lastNotified = null;
         ProfileChanged?.Invoke();
         return new("Network profile switched",
-            $"{decision.Message} Switched from \"{active}\", which allows no more traffic than before. Undo it from Network profiles.");
+            $"{decision.Message} Switched from \"{active}\"; the preview found no widening or uncertainty. Undo it from Network profiles.");
     }
 
     private NetworkProfileNotification? Once(string key, NetworkProfileNotification notification)
