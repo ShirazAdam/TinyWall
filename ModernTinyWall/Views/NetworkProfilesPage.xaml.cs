@@ -210,7 +210,7 @@ public sealed partial class NetworkProfilesPage : Page
         var text = enable
             ? "Turn on automatic switching with these settings?\n\n"
                 + string.Join("\n", MapPickers().Select(item => $"{NetworkContextAnalyser.Describe(item.Category)} networks: {(mappings.TryGetValue(item.Category.ToString(), out var value) ? value : DoNotSwitch)}"))
-                + "\n\nModern TinyWall will switch by itself only when one non-VPN network with a known category is connected and the switch would not allow more traffic. Switches that would allow more traffic are suggested in a notification for you to review here. Ambiguous, unknown and VPN networks keep the current profile. Automatic switches are recorded in Profile change history."
+                + "\n\nModern TinyWall will switch by itself only when one non-VPN network with a known category is connected and the preview identifies no widening or uncertainty. The preview cannot guarantee the effective firewall outcome. Other switches are suggested in a notification for you to review here. Ambiguous, unknown and VPN networks keep the current profile. Automatic switches are recorded in Profile change history."
             : "Turn off automatic switching? The current profile stays active.";
         if (!await ConfirmAsync("Save automatic switching?", text, "Save", false))
             return;
@@ -276,7 +276,7 @@ public sealed partial class NetworkProfilesPage : Page
         };
         if (requireWideningAcknowledgement)
         {
-            var acknowledgement = new CheckBox { Content = "I understand this allows traffic that is blocked now." };
+            var acknowledgement = new CheckBox { Content = "I understand this may allow traffic that is blocked now." };
             acknowledgement.Checked += (_, _) => dialog.IsPrimaryButtonEnabled = true;
             acknowledgement.Unchecked += (_, _) => dialog.IsPrimaryButtonEnabled = false;
             body.Children.Add(acknowledgement);
