@@ -127,7 +127,7 @@ internal sealed class NetworkProfilesService
             if (plan.Describe() != preview.Plan.Describe())
                 return new ProfileOperationResult(false, "What the switch would change is different from the preview (for example, a temporary rule has expired), so nothing was switched. Preview the switch again.", NeedsReview: true);
             if (plan.Widens && !wideningConfirmed)
-                return new ProfileOperationResult(false, $"Switching to \"{plan.ToProfile}\" would allow more traffic, so it needs your explicit confirmation. Nothing was switched.", NeedsReview: true);
+                return new ProfileOperationResult(false, $"Switching to \"{plan.ToProfile}\" may allow more traffic or cannot be proven safe, so it needs your explicit confirmation. Nothing was switched.", NeedsReview: true);
             var before = Snapshot(config);
             ProfileSwitchPlanner.Apply(config, plan.ToProfile, now, lastBoot);
             cancellationToken.ThrowIfCancellationRequested();
