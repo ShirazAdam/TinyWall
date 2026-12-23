@@ -33,9 +33,9 @@ internal sealed record ProfileSwitchPlan(
             return Refusal;
         var text = new StringBuilder($"Switch the active TinyWall profile from \"{FromProfile}\" to \"{ToProfile}\".\n");
         text.Append(Widens
-            ? "\nThis WIDENS access: some traffic blocked now would be allowed.\n"
-            : "\nThis does not widen access: nothing blocked now would be allowed.\n");
-        Append(text, "Allows more", ProfileChangeEffect.Widens);
+            ? "\nThis may WIDEN access or cannot be proven safe; review and confirm it.\n"
+            : "\nThe preview has not identified an access-widening change.\n");
+        Append(text, "Allows more or requires review", ProfileChangeEffect.Widens);
         Append(text, "Allows less", ProfileChangeEffect.Narrows);
         Append(text, "Other changes", ProfileChangeEffect.Neutral);
         if (DroppedTemporaryRules.Count > 0)
@@ -152,6 +152,18 @@ internal static class ProfileSwitchPlanner
         else if (!from.DisplayOffBlock && to.DisplayOffBlock)
             items.Add(new(ProfileChangeEffect.Narrows, "Blocking while the display is off is switched on"));
 
+        var fromTemporary = fromRules.Where(rule => rule.Timer != AppExceptionTimer.Permanent).Select(ExactRule).ToArray();
+        var toTemporary = toRules.Where(rule => rule.Timer != AppExceptionTimer.Permanent).Select(ExactRule).ToArray();
+        if (!fromTemporary.SequenceEqual(toTemporary, StringComparer.Ordinal))
+            items.Add(new(ProfileChangeEffect.Widens, "Temporary rules or their expiry differ; their future effect cannot be proven safe"));
+
+        var rulesChanged = !fromRules.Select(ExactRule).SequenceEqual(toRules.Select(ExactRule), StringComparer.Ordinal);
+        var specialChanged = !from.SpecialExceptions.SequenceEqual(to.SpecialExceptions, StringComparer.Ordinal);
+        if ((rulesChanged || specialChanged)
+            && (fromRules.Any(rule => rule.ChildProcessesInherit) || toRules.Any(rule => rule.ChildProcessesInherit)
+                || from.SpecialExceptions.Count != 0 || to.SpecialExceptions.Count != 0))
+            items.Add(new(ProfileChangeEffect.Widens, "Rule inheritance or special-profile contents may change the effective rules for child processes"));
+
         foreach (var name in to.SpecialExceptions.Except(from.SpecialExceptions, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
             items.Add(new(ProfileChangeEffect.Widens, $"Special profile enabled: {name.Replace('_', ' ')}"));
         foreach (var name in from.SpecialExceptions.Except(to.SpecialExceptions, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
@@ -223,6 +235,8 @@ internal static class ProfileSwitchPlanner
         copy.Timer = AppExceptionTimer.Permanent;
         return Encoding.UTF8.GetString(SerialisationHelper.Serialise(copy));
     }
+
+    private static string ExactRule(FirewallExceptionV3 rule) => Encoding.UTF8.GetString(SerialisationHelper.Serialise(rule));
 
     public static string? ValidateNewName(ServerConfiguration config, string? name)
     {

@@ -84,7 +84,7 @@ public sealed class ProfileSwitchingTests
         Assert.IsTrue(back.Widens);
         Assert.IsTrue(back.Items.Any(item => item.Effect == ProfileChangeEffect.Widens && item.Description.Contains("b.exe")));
         Assert.IsTrue(back.Items.Any(item => item.Effect == ProfileChangeEffect.Widens && item.Description.Contains("local subnet")));
-        StringAssert.Contains(back.Describe(), "WIDENS");
+        StringAssert.Contains(back.Describe(), "WIDEN");
     }
 
     [TestMethod]
@@ -115,6 +115,91 @@ public sealed class ProfileSwitchingTests
 
         Assert.IsTrue(plan.Widens);
         Assert.IsTrue(plan.Items.Any(item => item.Description.StartsWith("Keeps permanently")));
+    }
+
+    [TestMethod]
+    public void DifferentTemporaryExpiriesRequireReviewForAllowAndBlockRules()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\allow.exe", AppExceptionTimer.FOR_5_MINUTES));
+        config.ActiveProfile.AppExceptions.Add(new FirewallExceptionV3(new ExecutableSubject(@"C:\block.exe"), HardBlockPolicy.Instance)
+        {
+            Timer = AppExceptionTimer.FOR_1_HOUR,
+            CreationDate = Now
+        });
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(Allow(@"C:\allow.exe", AppExceptionTimer.FOR_1_HOUR));
+        target.AppExceptions.Add(new FirewallExceptionV3(new ExecutableSubject(@"C:\block.exe"), HardBlockPolicy.Instance)
+        {
+            Timer = AppExceptionTimer.FOR_5_MINUTES,
+            CreationDate = Now
+        });
+        config.Profiles.Add(target);
+
+        var plan = Plan(config, "Target");
+
+        Assert.IsTrue(plan.Widens);
+        Assert.IsTrue(plan.Items.Any(item => item.Description.Contains("Temporary rules or their expiry differ")));
+    }
+
+    [TestMethod]
+    public void UnchangedTemporaryRulesDoNotRequireReviewJustBecauseTheyAreTemporary()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\allow.exe", AppExceptionTimer.FOR_1_HOUR));
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(config.ActiveProfile.AppExceptions[0]);
+        config.Profiles.Add(target);
+
+        Assert.IsFalse(Plan(config, "Target").Widens);
+    }
+
+    [TestMethod]
+    public void SameTemporaryTimerWithDifferentCreationTimesRequiresReview()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        var current = Allow(@"C:\allow.exe", AppExceptionTimer.FOR_1_HOUR, Now.AddMinutes(-30));
+        config.ActiveProfile.AppExceptions.Add(current);
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(Allow(@"C:\allow.exe", AppExceptionTimer.FOR_1_HOUR, Now));
+        config.Profiles.Add(target);
+
+        Assert.IsTrue(Plan(config, "Target").Widens);
+    }
+
+    [TestMethod]
+    public void RemovingAnExplicitChildRuleRequiresReviewWhenAParentRuleInherits()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        var parent = Allow(@"C:\parent.exe");
+        parent.ChildProcessesInherit = true;
+        config.ActiveProfile.AppExceptions.Add(parent);
+        config.ActiveProfile.AppExceptions.Add(new FirewallExceptionV3(new ExecutableSubject(@"C:\child.exe"), new TcpUdpPolicy()));
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(parent);
+        config.Profiles.Add(target);
+
+        var plan = Plan(config, "Target");
+
+        Assert.IsTrue(plan.Widens);
+        Assert.IsTrue(plan.Items.Any(item => item.Description.Contains("inheritance")));
+    }
+
+    [TestMethod]
+    public void ChangesWithUnknownSpecialProfileContentsRequireReview()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.SpecialExceptions.Add("Example");
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\child.exe"));
+        var target = new ServerProfileConfiguration("Target");
+        target.SpecialExceptions.Add("Example");
+        config.Profiles.Add(target);
+
+        Assert.IsTrue(Plan(config, "Target").Widens);
+        target.AppExceptions.Add(config.ActiveProfile.AppExceptions[0]);
+        Assert.IsFalse(Plan(config, "Target").Widens);
+        target.SpecialExceptions.Clear();
+        Assert.IsTrue(Plan(config, "Target").Widens);
     }
 
     [TestMethod]
@@ -357,6 +442,29 @@ public sealed class ProfileSwitchingTests
     }
 
     [TestMethod]
+    public async Task UndoWithDifferentTemporaryRulesAlsoNeedsConfirmation()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\app.exe", AppExceptionTimer.FOR_5_MINUTES));
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(Allow(@"C:\app.exe", AppExceptionTimer.FOR_1_HOUR));
+        config.Profiles.Add(target);
+        var client = new FakeSettingsClient { Config = config };
+        var service = Service(client);
+        var switchPreview = (await service.PreviewSwitchAsync("Target")).Preview!;
+        var switched = await service.ApplySwitchAsync(switchPreview, wideningConfirmed: true);
+        var record = (await service.GetHistoryAsync()).Single();
+        var undo = await service.PreviewUndoAsync(record.Id);
+
+        var refused = await service.UndoAsync(record.Id, undo.Text, wideningConfirmed: false);
+
+        Assert.IsTrue(switched.Success);
+        Assert.IsTrue(undo.Widens);
+        Assert.IsFalse(refused.Success);
+        Assert.AreEqual("Target", client.Config.ActiveProfileName);
+    }
+
+    [TestMethod]
     public async Task AutomaticSwitchingOnlySuggestsWideningSwitches()
     {
         var config = HomeAndPublic();
@@ -369,6 +477,47 @@ public sealed class ProfileSwitchingTests
         Assert.AreEqual(0, client.Writes);
         Assert.AreEqual("Public", client.Config.ActiveProfileName);
         Assert.IsNull(await monitor.EvaluateAsync());
+    }
+
+    [TestMethod]
+    public async Task AutomaticSwitchAndUnconfirmedApplyRefuseUncertainTemporaryRules()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\app.exe", AppExceptionTimer.FOR_5_MINUTES));
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(Allow(@"C:\app.exe", AppExceptionTimer.FOR_1_HOUR));
+        config.Profiles.Add(target);
+        var (monitor, client) = await Monitor(true, new() { ["Public"] = "Target" }, config);
+        var service = Service(client);
+        var preview = (await service.PreviewSwitchAsync("Target")).Preview!;
+
+        var notification = await monitor.EvaluateAsync();
+        var result = await service.ApplySwitchAsync(preview, wideningConfirmed: false);
+
+        Assert.AreEqual("Review network profile", notification?.Title);
+        Assert.IsFalse(result.Success);
+        Assert.AreEqual(0, client.Writes);
+        Assert.AreEqual("Current", client.Config.ActiveProfileName);
+    }
+
+    [TestMethod]
+    public async Task AutomaticSwitchRefusesPotentialInheritedRuleExposure()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        var parent = Allow(@"C:\parent.exe");
+        parent.ChildProcessesInherit = true;
+        config.ActiveProfile.AppExceptions.Add(parent);
+        config.ActiveProfile.AppExceptions.Add(new FirewallExceptionV3(new ExecutableSubject(@"C:\child.exe"), new TcpUdpPolicy()));
+        var target = new ServerProfileConfiguration("Target");
+        target.AppExceptions.Add(parent);
+        config.Profiles.Add(target);
+        var (monitor, client) = await Monitor(true, new() { ["Public"] = "Target" }, config);
+
+        var notification = await monitor.EvaluateAsync();
+
+        Assert.AreEqual("Review network profile", notification?.Title);
+        Assert.AreEqual(0, client.Writes);
+        Assert.AreEqual("Current", client.Config.ActiveProfileName);
     }
 
     [TestMethod]

@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ModernTinyWall.Models;
 using ModernTinyWall.Services;
+using ModernTinyWall.TinyWall;
 using ModernTinyWall.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -16,7 +17,7 @@ public sealed class SettingsPageTests
     [TestMethod]
     public async Task InitialLoadKeepsReadOnlyContentAndSharesThePendingRequest()
     {
-        var completion = new TaskCompletionSource<IReadOnlyList<SettingsSection>>();
+        var completion = new TaskCompletionSource<SettingsSnapshot>();
         var service = new FakeSettingsService { PendingRead = completion.Task };
         var initialSections = CreateSections(false);
         var viewModel = new SettingsPageViewModel(service, new FakeMaintenanceService(), initialSections);
@@ -29,11 +30,14 @@ public sealed class SettingsPageTests
         Assert.AreSame(initialSections[0], viewModel.Sections[0]);
         Assert.IsFalse(viewModel.Sections[0].Items[0].IsEditable);
 
-        completion.SetResult(CreateSections());
+        completion.SetResult(CreateSnapshot());
         await first;
 
         Assert.IsTrue(viewModel.Sections[0].Items[0].IsEditable);
         Assert.IsFalse(viewModel.IsLoading);
+
+        viewModel.HostsBlocklist.IsEnabled = false;
+        StringAssert.Contains(viewModel.BlocklistCoverage, "hosts list on");
     }
 
     [TestMethod]
@@ -82,19 +86,24 @@ public sealed class SettingsPageTests
     [TestMethod]
     public async Task LoadFailureIsVisibleWithoutRepeatedDelaysAndCanBeRetried()
     {
-        var service = new FakeSettingsService { ReadFailure = new InvalidOperationException("Service unavailable.") };
+        var service = new FakeSettingsService();
         var viewModel = new SettingsPageViewModel(service, new FakeMaintenanceService(), SettingsService.CreateFallbackSections());
         await viewModel.EnsureLoadedAsync();
+        StringAssert.Contains(viewModel.BlocklistCoverage, "hosts list on");
 
+        service.ReadFailure = new InvalidOperationException("Service unavailable.");
+        await viewModel.LoadCommand.ExecuteAsync(null);
         StringAssert.Contains(viewModel.StatusMessage, "Service unavailable.");
+        StringAssert.Contains(viewModel.BlocklistCoverage, "unavailable");
+        Assert.IsFalse(viewModel.BlocklistCoverage.Contains("hosts list on", StringComparison.Ordinal));
         Assert.IsFalse(viewModel.ApplyCommand.CanExecute(null));
         Assert.IsTrue(viewModel.EnsureLoadedAsync().IsCompletedSuccessfully);
-        Assert.AreEqual(1, service.ReadCount);
+        Assert.AreEqual(2, service.ReadCount);
 
         service.ReadFailure = null;
         await viewModel.LoadCommand.ExecuteAsync(null);
 
-        Assert.AreEqual(2, service.ReadCount);
+        Assert.AreEqual(3, service.ReadCount);
         Assert.IsTrue(viewModel.AutomaticUpdateChecks.IsEditable);
         Assert.AreEqual("Settings ready.", viewModel.StatusMessage);
     }
@@ -105,7 +114,7 @@ public sealed class SettingsPageTests
         var profile = new SettingsItem(SettingsService.SpecialProfilePrefix + "Test_Profile",
             "Test Profile", "Special profile", true, true);
         IReadOnlyList<SettingsSection> loaded = [.. CreateSections(), new("Special profiles", "", [profile])];
-        var service = new FakeSettingsService { PendingRead = Task.FromResult(loaded) };
+        var service = new FakeSettingsService { PendingRead = Task.FromResult(CreateSnapshot(loaded)) };
         var viewModel = new SettingsPageViewModel(service, new FakeMaintenanceService(), SettingsService.CreateFallbackSections());
 
         await viewModel.EnsureLoadedAsync();
@@ -122,7 +131,18 @@ public sealed class SettingsPageTests
         var sections = SettingsService.CreateFallbackSections();
         sections[0].Items[0].IsEnabled = true;
         sections[0].Items[0].IsEditable = editable;
+        var hosts = sections.SelectMany(section => section.Items).Single(item => item.Key == SettingsService.EnableHostsBlocklistKey);
+        hosts.IsEnabled = true;
+        hosts.IsEditable = editable;
         return sections;
+    }
+
+    private static SettingsSnapshot CreateSnapshot(IReadOnlyList<SettingsSection>? sections = null)
+    {
+        var config = new ServerConfiguration();
+        config.Blocklists.EnableBlocklists = true;
+        config.Blocklists.EnableHostsBlocklist = true;
+        return new(sections ?? CreateSections(), BlocklistInsights.FromService(MessageType.GET_SETTINGS, config, null));
     }
 
     private sealed class FakeSettingsService : ISettingsService
@@ -130,15 +150,15 @@ public sealed class SettingsPageTests
         public int ReadCount { get; private set; }
         public int ApplyCount { get; private set; }
         public Exception? ReadFailure { get; set; }
-        public Task<IReadOnlyList<SettingsSection>>? PendingRead { get; init; }
+        public Task<SettingsSnapshot>? PendingRead { get; init; }
         public IReadOnlyList<SettingsSection>? AppliedSections { get; private set; }
 
-        public Task<IReadOnlyList<SettingsSection>> GetSettingsSectionsAsync(CancellationToken cancellationToken = default)
+        public Task<SettingsSnapshot> GetSettingsSnapshotAsync(CancellationToken cancellationToken = default)
         {
             ReadCount++;
             return ReadFailure is { } error
-                ? Task.FromException<IReadOnlyList<SettingsSection>>(error)
-                : PendingRead ?? Task.FromResult(CreateSections());
+                ? Task.FromException<SettingsSnapshot>(error)
+                : PendingRead ?? Task.FromResult(CreateSnapshot());
         }
 
         public Task<SettingsApplyResult> ApplySettingsAsync(IReadOnlyList<SettingsSection> sections,
