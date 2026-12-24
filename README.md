@@ -10,11 +10,11 @@
 
 # TinyWall / Modern TinyWall
 
-Modern TinyWall is **4.8.18**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
+Modern TinyWall is **4.8.19**; legacy TinyWall and the versioned shared libraries remain **4.8.0**. The Modern TinyWall project version determines the release archives, MSI ProductVersion and GitHub tag after the `master` build, installer and release checks pass. The test project is not separately versioned.
 
 ![Modern TinyWall Overview showing protection status, traffic activity and protection modes](Docs/modern-tinywall-overview.png)
 
-*These screenshots show Modern TinyWall without a connected TinyWall service. Service-backed data is therefore unavailable; the Processes, Services and Packages captures use search filters with no matches.*
+*The Overview and application-view captures show Modern TinyWall without a connected TinyWall service. Service-backed data is therefore unavailable; the Processes, Services and Packages captures use search filters with no matches.*
 
 ## What's new in Modern TinyWall
 
@@ -107,6 +107,18 @@ The **Processes** and **Services** views let you find running applications and W
 | Options |
 |:--:|
 | <img src="Docs/modern-tinywall-options.png" width="720" alt="Options view with tray, Overview card and connection-history preferences"> |
+
+### Network and firewall feature views
+
+| Network profiles | Application changes |
+|:--:|:--:|
+| <img src="Docs/modern-tinywall-network-profiles.png" width="720" alt="Network profiles page captured while network and service profile information was still loading"> | <img src="Docs/modern-tinywall-application-changes.png" width="720" alt="Application changes page with notifications off and no saved identities"> |
+
+| WSL and Hyper-V firewall |
+|:--:|
+| <img src="Docs/modern-tinywall-wsl-hyperv.png" width="720" alt="WSL and Hyper-V page showing Windows-reported firewall settings in a read-only view"> |
+
+*The Network profiles capture shows its loading state; Application changes shows notifications off and no saved identities. WSL and Hyper-V reports Windows settings but does not test WSL traffic.*
 
 The TinyWall service is still required for firewall control and classified traffic tracking. Without it, the dashboard clearly reports unavailable service data and labels total rates as adapter traffic.
 
