@@ -66,6 +66,7 @@
     <Compile Include="..\ModernTinyWall\Services\WindowsNetworkReader.cs" Link="WindowsNetworkReader.cs" />
     <Compile Include="..\ModernTinyWall\Models\ProfileSwitchPlan.cs" Link="ProfileSwitchPlan.cs" />
     <Compile Include="..\ModernTinyWall\Models\AutoSwitchDecider.cs" Link="AutoSwitchDecider.cs" />
+    <Compile Include="..\ModernTinyWall\Models\ProfileSchedule.cs" Link="ProfileSchedule.cs" />
     <Compile Include="..\ModernTinyWall\Services\ProfileChangeHistory.cs" Link="ProfileChangeHistory.cs" />
     <Compile Include="..\ModernTinyWall\Services\NetworkProfileMonitor.cs" Link="NetworkProfileMonitor.cs" />
     <Compile Include="..\ModernTinyWall\Models\WslFirewallCoverage.cs" Link="WslFirewallCoverage.cs" />

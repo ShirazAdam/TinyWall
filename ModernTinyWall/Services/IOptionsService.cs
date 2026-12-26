@@ -32,6 +32,7 @@ internal sealed record ModernTinyWallOptions
     public bool DataUsageBudgetNotificationsEnabled { get; init; } = true;
     public bool NetworkProfileAutoSwitch { get; init; }
     public Dictionary<string, string>? NetworkProfileMappings { get; init; } = new();
+    public ProfileSchedule? ProfileSchedule { get; init; } = new();
     public bool OnboardingComplete { get; init; }
     public Dictionary<Guid, string> RuleTags { get; init; } = new();
     public Dictionary<string, TablePreferences> Tables { get; init; } = new();
