@@ -149,8 +149,8 @@ internal static class ProfileSwitchPlanner
             items.Add(new(ProfileChangeEffect.Narrows, "Allow local subnet is switched off"));
         if (from.DisplayOffBlock && !to.DisplayOffBlock)
             items.Add(new(ProfileChangeEffect.Widens, "Blocking while the display is off is switched off"));
-        else if (!from.DisplayOffBlock && to.DisplayOffBlock)
-            items.Add(new(ProfileChangeEffect.Narrows, "Blocking while the display is off is switched on"));
+        else if (to.DisplayOffBlock)
+            items.Add(new(ProfileChangeEffect.Widens, "Display-off blocking can replace allow rules' remote addresses with the local subnet, which may allow additional traffic while the display is off; live inherited rules may also differ"));
 
         var fromTemporary = fromRules.Where(rule => rule.Timer != AppExceptionTimer.Permanent).Select(ExactRule).ToArray();
         var toTemporary = toRules.Where(rule => rule.Timer != AppExceptionTimer.Permanent).Select(ExactRule).ToArray();

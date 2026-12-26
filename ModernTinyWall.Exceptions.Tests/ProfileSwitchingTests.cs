@@ -88,6 +88,63 @@ public sealed class ProfileSwitchingTests
     }
 
     [TestMethod]
+    public async Task EnablingDisplayOffBlockingRequiresReviewEvenForASubsetOfRules()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        var subject = new ExecutableSubject(@"C:\restricted.exe");
+        var rule = new FirewallExceptionV3(subject, new RuleListPolicy
+        {
+            Rules = [new RuleDef(Guid.Empty, "Restricted", subject, RuleAction.Allow, RuleDirection.Out, Protocol.TCP, 0)
+                { RemoteAddresses = "192.0.2.1", RemotePorts = "443" }]
+        });
+        config.ActiveProfile.AppExceptions.Add(rule);
+        config.ActiveProfile.AppExceptions.Add(Allow(@"C:\removed.exe"));
+        var target = new ServerProfileConfiguration("Target") { DisplayOffBlock = true };
+        target.AppExceptions.Add(rule);
+        config.Profiles.Add(target);
+        var (monitor, client) = await Monitor(true, new() { ["Public"] = "Target" }, config);
+        var service = Service(client);
+        var preview = (await service.PreviewSwitchAsync("Target")).Preview!;
+
+        Assert.IsTrue(preview.Plan.Widens);
+        StringAssert.Contains(preview.Plan.Describe(), "remote addresses");
+        Assert.AreEqual("Review network profile", (await monitor.EvaluateAsync())?.Title);
+        Assert.IsFalse((await service.ApplySwitchAsync(preview, false)).Success);
+        Assert.AreEqual(0, client.Writes);
+        Assert.IsTrue((await service.ApplySwitchAsync(preview, true)).Success);
+    }
+
+    [TestMethod]
+    public void DisplayOffBlockingRequiresReviewEvenWhenBothProfilesEnableIt()
+    {
+        var config = HomeAndPublic();
+        config.ActiveProfile.DisplayOffBlock = true;
+        config.Profiles.Single(profile => profile.ProfileName == "Public").DisplayOffBlock = true;
+
+        Assert.IsTrue(Plan(config, "Public").Widens);
+        StringAssert.Contains(Plan(config, "Public").Describe(), "live inherited rules");
+        config.ActiveProfileName = "Public";
+        config.Profiles.Single(profile => profile.ProfileName == "Home").DisplayOffBlock = false;
+        Assert.IsTrue(Plan(config, "Home").Widens);
+    }
+
+    [TestMethod]
+    public void IdenticalInheritedRulesStillRequireReviewWhenDisplayOffBlockingIsEnabled()
+    {
+        var config = new ServerConfiguration { ActiveProfileName = "Current" };
+        config.ActiveProfile.DisplayOffBlock = true;
+        var inherited = Allow(@"C:\parent.exe");
+        inherited.ChildProcessesInherit = true;
+        config.ActiveProfile.AppExceptions.Add(inherited);
+        var target = new ServerProfileConfiguration("Target") { DisplayOffBlock = true };
+        target.AppExceptions.Add(inherited);
+        config.Profiles.Add(target);
+
+        Assert.IsTrue(Plan(config, "Target").Widens);
+        StringAssert.Contains(Plan(config, "Target").Describe(), "live inherited rules");
+    }
+
+    [TestMethod]
     public void RemovingAHardBlockWidensAndAddingOneNarrows()
     {
         var config = new ServerConfiguration { ActiveProfileName = "Strict" };
@@ -530,6 +587,155 @@ public sealed class ProfileSwitchingTests
         Assert.AreEqual("Network profile unchanged", notification?.Title);
         Assert.AreEqual(0, client.Writes);
         Assert.IsNull(await monitor.EvaluateAsync());
+    }
+
+    [TestMethod]
+    public void ScheduleBoundariesIncludeStartAndExcludeEndIncludingOvernight()
+    {
+        var day = new ProfileSchedule { Target = "Public", StartMinute = 9 * 60, EndMinute = 17 * 60 };
+        Assert.IsFalse(day.Contains(Now.Date.AddHours(8).AddMinutes(59)));
+        Assert.IsTrue(day.Contains(Now.Date.AddHours(9)));
+        Assert.IsTrue(day.Contains(Now.Date.AddHours(16).AddMinutes(59)));
+        Assert.IsFalse(day.Contains(Now.Date.AddHours(17)));
+        var night = day with { StartMinute = 22 * 60, EndMinute = 6 * 60 };
+        Assert.IsTrue(night.Contains(Now.Date.AddHours(22)));
+        Assert.IsTrue(night.Contains(Now.Date.AddDays(1).AddHours(5).AddMinutes(59)));
+        Assert.IsFalse(night.Contains(Now.Date.AddHours(6)));
+        Assert.IsNotNull((day with { EndMinute = day.StartMinute }).Validate());
+        Assert.IsNotNull((day with { StartMinute = -1 }).Validate());
+    }
+
+    [TestMethod]
+    public void SchedulePausesForAmbiguousAndInvalidLocalTimes()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
+        var schedule = new ProfileSchedule { Enabled = true, Target = "Public", StartMinute = 0, EndMinute = 180 };
+        var network = new NetworkContext(NetworkContextKind.Single, WindowsNetworkCategory.Public, "one");
+
+        Assert.AreEqual(AutoSwitchAction.Stay, NetworkProfileMonitor.ScheduleDecision(
+            schedule, network, "Home", new DateTime(2030, 10, 27, 1, 30, 0), zone).Action);
+        Assert.AreEqual(AutoSwitchAction.Stay, NetworkProfileMonitor.ScheduleDecision(
+            schedule, network, "Home", new DateTime(2030, 3, 31, 1, 30, 0), zone).Action);
+    }
+
+    [TestMethod]
+    public async Task ScheduledSwitchUsesGuardedPreviewAndDoesNotRestoreAtEnd()
+    {
+        var clock = Now;
+        var options = new OptionsService(Path.Combine(_directory, "schedule.json"));
+        await options.UpdateAsync(current => current with
+        {
+            ProfileSchedule = new ProfileSchedule { Enabled = true, Target = "Public", StartMinute = 9 * 60, EndMinute = 17 * 60 }
+        });
+        var client = new FakeSettingsClient { Config = HomeAndPublic() };
+        using var monitor = new NetworkProfileMonitor(Service(client), options, () => clock);
+
+        Assert.AreEqual("Network profile switched", (await monitor.EvaluateAsync())?.Title);
+        Assert.AreEqual("Public", client.Config.ActiveProfileName);
+        clock = clock.Date.AddHours(17);
+        Assert.IsNull(await monitor.EvaluateAsync());
+        Assert.AreEqual(1, client.Writes);
+    }
+
+    [TestMethod]
+    public async Task ScheduleDoesNotApplyWideningDisplayOffOrConflictingSettings()
+    {
+        var config = HomeAndPublic();
+        config.Profiles.Single(profile => profile.ProfileName == "Public").DisplayOffBlock = true;
+        var options = new OptionsService(Path.Combine(_directory, "schedule.json"));
+        await options.UpdateAsync(current => current with
+        {
+            ProfileSchedule = new ProfileSchedule { Enabled = true, Target = "Public" }
+        });
+        var client = new FakeSettingsClient { Config = config };
+        using var monitor = new NetworkProfileMonitor(Service(client), options, () => Now);
+
+        Assert.AreEqual("Review network profile", (await monitor.EvaluateAsync())?.Title);
+        await options.UpdateAsync(current => current with { NetworkProfileAutoSwitch = true });
+        Assert.AreEqual("Automatic profile switching paused", (await monitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+    }
+
+    [TestMethod]
+    public async Task ScheduleStopsIfNetworkOrTimeChangesBeforeApply()
+    {
+        var options = new OptionsService(Path.Combine(_directory, "schedule.json"));
+        await options.UpdateAsync(current => current with
+        {
+            ProfileSchedule = new ProfileSchedule { Enabled = true, Target = "Public" }
+        });
+        var client = new FakeSettingsClient { Config = HomeAndPublic() };
+        var reads = 0;
+        WindowsNetworkSnapshot Networks() => new([new ObservedNetwork(++reads == 1 ? "First" : "Changed",
+            WindowsNetworkCategory.Public, true, [Wifi])], [], null);
+        var service = new NetworkProfilesService(client, Networks, new ProfileChangeHistory(Path.Combine(_directory, "history.json")), () => Now, () => Boot);
+        using var networkMonitor = new NetworkProfileMonitor(service, options, () => Now);
+        Assert.AreEqual("Network profile unchanged", (await networkMonitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+
+        var clockReads = 0;
+        using var timeMonitor = new NetworkProfileMonitor(Service(client), options,
+            () => ++clockReads == 1 ? Now : Now.Date.AddHours(17));
+        Assert.AreEqual("Network profile unchanged", (await timeMonitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+    }
+
+    [TestMethod]
+    public async Task ScheduleKeepsCurrentProfileForMissingTargetOrVpn()
+    {
+        var options = new OptionsService(Path.Combine(_directory, "schedule.json"));
+        await options.UpdateAsync(current => current with
+        {
+            ProfileSchedule = new ProfileSchedule { Enabled = true, Target = "Missing" }
+        });
+        var client = new FakeSettingsClient { Config = HomeAndPublic() };
+        using var missing = new NetworkProfileMonitor(Service(client), options, () => Now);
+        Assert.AreEqual("Network profile unchanged", (await missing.EvaluateAsync())?.Title);
+        using var vpn = new NetworkProfileMonitor(Service(client, vpn: true), options, () => Now);
+        Assert.AreEqual("Network profile unchanged", (await vpn.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+    }
+
+    [TestMethod]
+    public async Task ScheduleStopsIfOptionsChangeDuringTheCheck()
+    {
+        var schedule = new ProfileSchedule { Enabled = true, Target = "Public" };
+        var options = new ChangingOptions(new ModernTinyWallOptions { ProfileSchedule = schedule },
+            new ModernTinyWallOptions { ProfileSchedule = schedule with { Enabled = false } });
+        var client = new FakeSettingsClient { Config = HomeAndPublic() };
+        using var monitor = new NetworkProfileMonitor(Service(client), options, () => Now);
+
+        Assert.AreEqual("Network profile unchanged", (await monitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+    }
+
+    [TestMethod]
+    public async Task ScheduleRefusesAmbiguousTargetAndLockedService()
+    {
+        var config = HomeAndPublic();
+        config.Profiles.Add(new ServerProfileConfiguration("public"));
+        var options = new OptionsService(Path.Combine(_directory, "schedule.json"));
+        await options.UpdateAsync(current => current with
+        {
+            ProfileSchedule = new ProfileSchedule { Enabled = true, Target = "Public" }
+        });
+        var client = new FakeSettingsClient { Config = config };
+        using var monitor = new NetworkProfileMonitor(Service(client), options, () => Now);
+        Assert.AreEqual("Network profile unchanged", (await monitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+
+        client.Locked = true;
+        using var lockedMonitor = new NetworkProfileMonitor(Service(client), options, () => Now);
+        Assert.AreEqual("Network profile unchanged", (await lockedMonitor.EvaluateAsync())?.Title);
+        Assert.AreEqual(0, client.Writes);
+    }
+
+    private sealed class ChangingOptions(ModernTinyWallOptions first, ModernTinyWallOptions second) : IOptionsService
+    {
+        private int _reads;
+        public Task<ModernTinyWallOptions> LoadAsync() => Task.FromResult(++_reads == 1 ? first : second);
+        public Task SaveAsync(ModernTinyWallOptions options) => throw new NotSupportedException();
+        public Task UpdateAsync(Func<ModernTinyWallOptions, ModernTinyWallOptions> update) => throw new NotSupportedException();
     }
 
     #endregion

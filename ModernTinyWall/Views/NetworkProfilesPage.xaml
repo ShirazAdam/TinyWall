@@ -162,6 +162,24 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="Scheduled switching (optional)" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource ModernMutedBrush}"
+                           Text="Choose one daily local-time window. While Modern TinyWall is running, it checks about once a minute and may switch within that window only on one known, non-VPN network when the preview identifies no widening or uncertainty. The preview cannot guarantee the effective firewall outcome. Outside the window it leaves the current profile unchanged; it does not restore a previous profile. Network-based switching and scheduled switching cannot both be enabled." />
+                <ToggleSwitch x:Name="ScheduleToggle" Header="Enable scheduled switching" OffContent="Off" OnContent="On" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ScheduleProfilePicker" Header="Scheduled profile" HorizontalAlignment="Stretch" />
+                    <TimePicker x:Name="ScheduleStartPicker" Grid.Column="1" Header="Start (inclusive)" ClockIdentifier="24HourClock" />
+                    <TimePicker x:Name="ScheduleEndPicker" Grid.Column="2" Header="End (exclusive)" ClockIdentifier="24HourClock" />
+                </Grid>
+                <Button Content="Save schedule..." Click="SaveSchedule_Click" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="Profile change history" Style="{StaticResource SectionTitleStyle}" />
                 <ListView x:Name="HistoryList" MaxHeight="260" SelectionMode="Single" BorderThickness="1" CornerRadius="8"
                           BorderBrush="{ThemeResource ModernBorderBrush}" AutomationProperties.Name="Profile change history"

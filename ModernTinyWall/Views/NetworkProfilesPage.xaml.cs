@@ -86,6 +86,14 @@ public sealed partial class NetworkProfilesPage : Page
                 ? DoNotSwitch
                 : items.FirstOrDefault(item => TinyWallPolicySummary.IsActiveName(item, mapped)) ?? DoNotSwitch;
         }
+        var schedule = options.ProfileSchedule ?? new ProfileSchedule();
+        ScheduleToggle.IsOn = schedule.Enabled;
+        if (!string.IsNullOrWhiteSpace(schedule.Target) && !names.Any(name => TinyWallPolicySummary.IsActiveName(name, schedule.Target)))
+            names.Add(schedule.Target);
+        ScheduleProfilePicker.ItemsSource = names;
+        ScheduleProfilePicker.SelectedItem = names.FirstOrDefault(name => TinyWallPolicySummary.IsActiveName(name, schedule.Target));
+        ScheduleStartPicker.Time = TimeSpan.FromMinutes(schedule.StartMinute is >= 0 and < 1440 ? schedule.StartMinute : 9 * 60);
+        ScheduleEndPicker.Time = TimeSpan.FromMinutes(schedule.EndMinute is >= 0 and < 1440 ? schedule.EndMinute : 17 * 60);
     }
 
     private async Task LoadHistoryAsync()
@@ -210,7 +218,7 @@ public sealed partial class NetworkProfilesPage : Page
         var text = enable
             ? "Turn on automatic switching with these settings?\n\n"
                 + string.Join("\n", MapPickers().Select(item => $"{NetworkContextAnalyser.Describe(item.Category)} networks: {(mappings.TryGetValue(item.Category.ToString(), out var value) ? value : DoNotSwitch)}"))
-                + "\n\nModern TinyWall will switch by itself only when one non-VPN network with a known category is connected and the preview identifies no widening or uncertainty. The preview cannot guarantee the effective firewall outcome. Other switches are suggested in a notification for you to review here. Ambiguous, unknown and VPN networks keep the current profile. Automatic switches are recorded in Profile change history."
+                + "\n\nModern TinyWall will switch by itself only when one non-VPN network with a known category is connected and the preview identifies no widening or uncertainty. The preview cannot guarantee the effective firewall outcome. Other switches are suggested in a notification for you to review here. Ambiguous, unknown and VPN networks keep the current profile. If scheduled switching is also enabled, both are paused. Automatic switches are recorded in Profile change history."
             : "Turn off automatic switching? The current profile stays active.";
         if (!await ConfirmAsync("Save automatic switching?", text, "Save", false))
             return;
@@ -219,6 +227,33 @@ public sealed partial class NetworkProfilesPage : Page
             await _options.UpdateAsync(options => options with { NetworkProfileAutoSwitch = enable, NetworkProfileMappings = mappings });
             _monitor.RequestCheck();
             ShowStatus(InfoBarSeverity.Success, "Saved", enable ? "Automatic switching is on." : "Automatic switching is off.");
+        });
+    }
+
+    private async void SaveSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        var schedule = new ProfileSchedule
+        {
+            Enabled = ScheduleToggle.IsOn,
+            Target = ScheduleProfilePicker.SelectedItem as string ?? string.Empty,
+            StartMinute = (int)ScheduleStartPicker.Time.TotalMinutes,
+            EndMinute = (int)ScheduleEndPicker.Time.TotalMinutes
+        };
+        if (schedule.Enabled && schedule.Validate() is { } error)
+        {
+            ShowStatus(InfoBarSeverity.Warning, "Schedule not saved", error);
+            return;
+        }
+        var text = schedule.Enabled
+            ? $"Use \"{schedule.Target}\" daily from {ScheduleStartPicker.Time:hh\\:mm} until {ScheduleEndPicker.Time:hh\\:mm} local time? The end is exclusive and no previous profile is restored. Only switches without identified widening or uncertainty can run automatically. The preview cannot guarantee the effective firewall outcome. If network-based switching is also enabled, both are paused."
+            : "Turn off scheduled switching? The current profile stays active.";
+        if (!await ConfirmAsync("Save schedule?", text, "Save", false))
+            return;
+        await RunAsync(async () =>
+        {
+            await _options.UpdateAsync(options => options with { ProfileSchedule = schedule });
+            _monitor.RequestCheck();
+            ShowStatus(InfoBarSeverity.Success, "Saved", schedule.Enabled ? "Scheduled switching is on." : "Scheduled switching is off.");
         });
     }
 
